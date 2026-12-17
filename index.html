@@ -417,6 +417,17 @@ img.av{object-fit:cover;background:var(--tint);padding:0}
 .stafftag{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.03em;padding:1px 7px;border-radius:99px;background:var(--navy);color:#fff;margin-left:6px;vertical-align:1px}
 .compose{flex-wrap:wrap}
 
+.calmenu{position:relative;display:inline-block}
+.calmenu summary{list-style:none;cursor:pointer}
+.calmenu summary::-webkit-details-marker{display:none}
+.calpop{position:absolute;z-index:40;top:calc(100% + 6px);left:0;min-width:250px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px -14px rgba(1,30,50,.35);padding:6px;display:grid}
+.calpop a,.calpop button{display:grid;grid-template-columns:28px 1fr;align-items:center;column-gap:10px;padding:9px 10px;border-radius:10px;border:0;background:none;text-align:left;color:var(--ink);text-decoration:none;font-weight:600;font-size:.92rem;min-height:44px;cursor:pointer}
+.calpop a:hover,.calpop button:hover,.calpop a:focus-visible,.calpop button:focus-visible{background:var(--tint)}
+.calpop small{grid-column:2;color:var(--mute);font-weight:400;font-size:.78rem}
+.cal-ic{grid-row:span 2;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:.85rem;color:#fff}
+.cal-ic.g{background:#1a73e8}.cal-ic.o{background:#0f6cbd}
+.cal-ic.a{background:#1d1d1f}.cal-ic.a::before{content:"";width:12px;height:12px;border-radius:3px;border:2px solid #fff;border-top-width:4px}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -861,7 +872,7 @@ function oppCard(o){
   <div class="meta">${o.who?`<div><b>Who can apply</b>${esc(o.who)}</div>`:""}${o.amount?`<div><b>What you get</b>${esc(o.amount)}</div>`:""}${o.deadline?`<div><b>Deadline</b>${esc(fmtD(o.deadline))}${o.deadline_note?`<br><span class="mute">${esc(o.deadline_note)}</span>`:""}</div>`:o.deadline_note?`<div><b>When</b>${esc(o.deadline_note)}</div>`:""}</div>
   <div class="acts">${safeUrl(o.url)?`<a class="btn pri sm" href="${esc(o.url)}" target="_blank" rel="noopener">${IC.ext} Details and how to apply</a>`:""}
    ${C.me?`<button class="btn sm" data-save="${esc(o.id)}" aria-pressed="${s}">${s?"Saved ✓":"Save"}</button>`:""}
-   ${o.deadline&&isOpen(o)?`<button class="btn sm" data-ics="${esc(o.id)}">${IC.events} Add deadline to calendar</button>`:""}
+   ${o.deadline&&isOpen(o)?calMenu("ics",o.id,"Deadline: "+o.title,o.deadline,`${o.org}. ${o.deadline_note||""}`.trim(),safeUrl(o.url),"","Add deadline to calendar"):""}
    <button class="btn sm" data-share="${esc(o.id)}">Share</button>
    ${isTeam()&&o.status==="pending"?`<button class="btn sun sm" data-pub="${esc(o.id)}">Publish</button><button class="btn sm" data-rej="${esc(o.id)}">Don't publish</button>`:""}</div>
   ${o.checked_on?`<p class="mute" style="font-size:.8rem">Checked ${esc(fmtD(o.checked_on))}. Always confirm details on the official page.</p>`:""}
@@ -1021,7 +1032,7 @@ function vEvents(){
  const up=upcoming(),past=C.events.filter(e=>!e.sample&&e.starts_on&&new Date(e.starts_on+"T12:00:00")<TODAY).sort((a,b)=>a.starts_on<b.starts_on?1:-1);
  const row=(e,p)=>{const d=e.starts_on?new Date(e.starts_on+"T12:00:00"):null,r=C.rsvps.has(e.id),n=C.counts[e.id]||0;
   return `<div class="card ev${p?" past":""}"><div class="d"><b>${d?d.getDate():"—"}</b><small>${d?d.toLocaleDateString("en-IE",{month:"short",year:"numeric"}):"TBC"}</small></div><div><h3>${esc(e.title)} ${e.sample?'<span class="tag sample">Sample</span>':""}</h3><p class="mute">${d?esc(fmtD(e.starts_on)):"Date to be announced"} · ${esc(e.place)}${!p&&n?` · ${n} going`:""}</p><p style="margin-top:8px;color:var(--ink2)">${esc(e.description)}</p>
-   <div class="acts">${!p&&C.me&&!e.sample?`<button class="btn sm ${r?"":"sun"}" data-rsvp="${esc(e.id)}">${r?"You're going ✓":"I'm going"}</button>`:""}${!p&&d?`<button class="btn sm" data-eics="${esc(e.id)}">${IC.events} Add to calendar</button>`:""}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${IC.ext} Read more</a>`:""}</div></div></div>`};
+   <div class="acts">${!p&&C.me&&!e.sample?`<button class="btn sm ${r?"":"sun"}" data-rsvp="${esc(e.id)}">${r?"You're going ✓":"I'm going"}</button>`:""}${!p&&d?`${calMenu("eics",e.id,e.title,e.starts_on,e.description||"",safeUrl(e.url),e.place||"","Add to calendar")}`:""}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${IC.ext} Read more</a>`:""}</div></div></div>`};
  return `<div class="ph"><div><span class="kick">Events</span><h1 style="margin-top:6px">What's coming up</h1><p>UN meetings, network calls and live talks. Calls for delegations are posted here and in Announcements.</p></div></div>
  <div class="evs">${up.map(e=>row(e,0)).join("")||`<p class="empty">Nothing scheduled yet.</p>`}</div>
  <div class="sec-h"><h2>Where the network has been</h2></div><div class="evs">${past.map(e=>row(e,1)).join("")}</div>`;
@@ -1107,6 +1118,19 @@ function icsFile(title,date,desc,url,alarm){
  const name=title.replace(/[^\w\s-]/g,"").slice(0,50).trim()+".ics";
  if(window.claude&&window.claude.use){window.claude.use("downloads").then(dl=>dl?dl.save({filename:name,data:t}):null).then(r=>{if(r===null)toast("Downloads aren't available in this preview.")}).catch(()=>toast("The calendar file wasn't saved."));return}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/calendar"}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+}
+// "Add to calendar" menu: Google and Outlook open their own add-event pages; Apple gets a calendar file.
+function calMenu(kind,id,title,date,desc,url,place,label){
+ const d=String(date).slice(0,10),nx=new Date(Date.parse(d)+864e5).toISOString().slice(0,10),D=x=>x.replace(/-/g,""),q=encodeURIComponent;
+ const body=desc+(url?`\n\n${url}`:"");
+ const g=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${q(title)}&dates=${D(d)}/${D(nx)}&details=${q(body)}${place?`&location=${q(place)}`:""}`;
+ const ms=host=>`https://${host}/calendar/0/action/compose?subject=${q(title)}&startdt=${d}&enddt=${nx}&allday=true&body=${q(body)}${place?`&location=${q(place)}`:""}`;
+ return `<details class="calmenu"><summary class="btn sm">${IC.events} ${label}</summary><div class="calpop" role="menu">
+  <a role="menuitem" href="${esc(g)}" target="_blank" rel="noopener"><span class="cal-ic g">G</span>Google Calendar</a>
+  <button role="menuitem" type="button" data-${kind}="${esc(id)}"><span class="cal-ic a"></span>Apple Calendar</button>
+  <a role="menuitem" href="${esc(ms("outlook.live.com"))}" target="_blank" rel="noopener"><span class="cal-ic o">O</span>Outlook<small>Personal (Hotmail, Outlook.com)</small></a>
+  <a role="menuitem" href="${esc(ms("outlook.office.com"))}" target="_blank" rel="noopener"><span class="cal-ic o">O</span>Outlook<small>Work or school (Microsoft 365)</small></a>
+ </div></details>`;
 }
 async function shareOpp(o){
  const text=`${o.title} (${o.org})${o.deadline?` – deadline ${fmtD(o.deadline)}`:""}`;
@@ -1293,6 +1317,7 @@ const rerender=()=>{keepScroll=true;route()};
 document.addEventListener("click",async e=>{
  const g=k=>e.target.closest(`[data-${k}]`);let el;
  if(e.target.closest("#guest")){guest=true;store.set("iyn-guest",true);location.hash="#learn";return}
+ document.querySelectorAll("details.calmenu[open]").forEach(d=>{if(!d.contains(e.target)||e.target.closest(".calpop a,.calpop button"))d.open=false});
  if(e.target.id==="mclose"||e.target.id==="modal"){closeModal();return}
  if(g("gzshare")){gzShare();return}
  if(g("adjphoto")){adjustPhoto();return}
@@ -1308,7 +1333,7 @@ document.addEventListener("click",async e=>{
  if(el=g("kind")){OF.kind=el.dataset.kind;rerender();return}
  if(el=g("show")){OF.show=el.dataset.show;rerender();return}
  if(el=g("save")){const id=el.dataset.save,on=!C.saved.has(id);act(()=>B.save(id,on),on?"Saved. Find it under Saved.":"Removed from saved");return}
- if(el=g("ics")){const o=C.opps.find(x=>String(x.id)===el.dataset.ics);if(o){icsFile("Deadline: "+o.title,o.deadline,`${o.org}. ${o.deadline_note||""}`,o.url,true);toast("Calendar file ready, with a reminder a week before.")}return}
+ if(el=g("ics")){const o=C.opps.find(x=>String(x.id)===el.dataset.ics);if(o){icsFile("Deadline: "+o.title,o.deadline,`${o.org}. ${o.deadline_note||""}`,o.url,true);toast("Calendar file ready. Open it to add the deadline, with a reminder a week before.")}return}
  if(el=g("eics")){const ev=C.events.find(x=>String(x.id)===el.dataset.eics);if(ev)icsFile(ev.title,ev.starts_on,`${ev.place}. ${ev.description}`,ev.url||"",false);return}
  if(el=g("share")){const o=C.opps.find(x=>String(x.id)===el.dataset.share);if(o)shareOpp(o);return}
  if(el=g("copy")){try{await navigator.clipboard.writeText(el.dataset.copy);toast("Link copied")}catch(x){toast(el.dataset.copy)}return}
