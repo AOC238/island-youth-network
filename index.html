@@ -404,6 +404,13 @@ img.av{object-fit:cover;background:var(--tint);padding:0}
 .gz-how summary{cursor:pointer;font-weight:700;color:var(--teal)}
 .gz-how p{margin:8px 0 0}
 
+.pe-frame{position:relative;margin:0 auto;overflow:hidden;border-radius:16px;background:#0b1b28;touch-action:none;cursor:grab;user-select:none}
+.pe-frame:active{cursor:grabbing}
+.pe-frame img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none}
+.pe-mask{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(1,30,50,.55);outline:2px solid rgba(255,255,255,.85);pointer-events:none}
+.pe-zoom{display:flex;align-items:center;gap:10px;max-width:300px;margin:14px auto 0;font-weight:700;color:var(--mute)}
+.pe-zoom input{flex:1;accent-color:var(--teal)}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -606,8 +613,9 @@ function rxDel(mid,emoji,user){const r=C.rx[mid];if(!r||!r[emoji])return;r[emoji
 
 /* ============ backend: demo (this device) ============ */
 const Demo={
- async setPhoto(blob){const url=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob)});L.me.avatar_data=url;saveL();C.me=L.me;C.photos={me:url}},
- async removePhoto(){delete L.me.avatar_data;saveL();C.me=L.me;C.photos={}},
+ async setPhoto(blob,src){const rd=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});L.me.avatar_data=await rd(blob);L.me.avatar_src=src?await rd(src):L.me.avatar_src;saveL();C.me=L.me;C.photos={me:L.me.avatar_data}},
+ async removePhoto(){delete L.me.avatar_data;delete L.me.avatar_src;saveL();C.me=L.me;C.photos={}},
+ async photoSource(){return L.me&&(L.me.avatar_src||L.me.avatar_data)},
  guesserNames(){return ISLANDS.map(i=>i.name).sort((a,b)=>a.localeCompare(b))},
  async guesser(n){return gzDemo(n)},
  async guesserMine(){if(!C.me)return null;const h=store.get("iyn-gz-hist",{});return Object.entries(h).map(([day,v])=>({day,solved:v.solved,finished:true,guesses:Array(v.n).fill("")}))},
@@ -665,14 +673,17 @@ const Live={
   const {data:urls}=await sb.storage.from("avatars").createSignedUrls(paths,3600);
   const byPath={};(urls||[]).forEach(u=>{if(u.signedUrl)byPath[u.path]=u.signedUrl});
   const ph={};data.forEach(r=>{if(byPath[r.avatar_path])ph[r.id]=byPath[r.avatar_path]});C.photos=ph},
- async setPhoto(blob){
+ async photoSource(){const p=C.me&&C.me.avatar_path;if(!p)return null;
+  let r=await sb.storage.from("avatars").createSignedUrl(srcOf(p),600);if(r.error)r=await sb.storage.from("avatars").createSignedUrl(p,600);return r.error?null:r.data.signedUrl},
+ async setPhoto(blob,src){
   const old=C.me.avatar_path,path=`${C.me.id}/${Date.now().toString(36)}.jpg`;
   const up=await sb.storage.from("avatars").upload(path,blob,{contentType:"image/jpeg",upsert:false});if(up.error)throw up.error;
-  const {error}=await sb.from("profiles").update({avatar_path:path}).eq("id",C.me.id);if(error){await sb.storage.from("avatars").remove([path]);throw error}
-  C.me.avatar_path=path;if(old)await sb.storage.from("avatars").remove([old]);await this.loadPhotos()},
+  if(src){const u2=await sb.storage.from("avatars").upload(srcOf(path),src,{contentType:"image/jpeg",upsert:false});if(u2.error){await sb.storage.from("avatars").remove([path]);throw u2.error}}
+  const {error}=await sb.from("profiles").update({avatar_path:path}).eq("id",C.me.id);if(error){await sb.storage.from("avatars").remove([path,srcOf(path)]);throw error}
+  C.me.avatar_path=path;if(old)await sb.storage.from("avatars").remove([old,srcOf(old)]);await this.loadPhotos()},
  async removePhoto(){
   const old=C.me.avatar_path;const {error}=await sb.from("profiles").update({avatar_path:null}).eq("id",C.me.id);if(error)throw error;
-  C.me.avatar_path=null;if(old)await sb.storage.from("avatars").remove([old]);delete C.photos[C.me.id]},
+  C.me.avatar_path=null;if(old)await sb.storage.from("avatars").remove([old,srcOf(old)]);delete C.photos[C.me.id]},
  async guesserNames(){const {data,error}=await sb.rpc("guesser_names");if(error)throw error;return data||[]},
  async guesser(n){
   if(C.me){const {data,error}=await sb.rpc("guesser_today",n?{p_new:n}:{});if(error)throw error;return data}
@@ -761,7 +772,7 @@ const Live={
   const [tk,ch]=await Promise.all([sb.from("talks").select("*").order("created_at",{ascending:false}),sb.from("channels").select("*").order("sort",{ascending:true})]);C.talks=tk.data||[];C.channels=ch.data||C.channels},
  async deleteTalk(id){const {error}=await sb.from("talks").delete().eq("id",id);if(error)throw error;C.talks=C.talks.filter(x=>x.id!==id)},
  async approveGuardian(userId){const {error}=await sb.from("profiles").update({guardian_ok:true}).eq("id",userId);if(error)throw error;C.awaiting=C.awaiting.filter(x=>x.id!==userId)},
- async deleteAccount(){if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
+ async deleteAccount(){if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path,srcOf(C.me.avatar_path)]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
  async setTeam(){}
 };
 const B=LIVE?Live:Demo;
@@ -1030,7 +1041,7 @@ function vProfile(){
  return `${demoBanner()}<div class="cover"></div><div class="phead">${av(u.name,"lg",false,u.id)}<div class="pname"><h1>${esc(u.name)}</h1><p class="mute">${esc(u.island)} · ${esc(u.region)}${isTeam()?' · <span class="tag">Island Youth Network team</span>':""}</p></div></div>
  <div class="stats" style="margin-bottom:18px"><div class="stat"><b>${badges}</b><span>badges</span></div><div class="stat"><b>${C.talks.filter(watched).length}</b><span>talks watched</span></div><div class="stat"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="stat"><b>${C.rsvps.size}</b><span>events</span></div></div>
  <div class="grid2"><form class="card" id="pf"><h2 style="font-size:1.2rem">Your profile</h2>
-  <div class="fld"><span class="lbl">Profile photo</span><div class="pphoto">${av(u.name,"lg",false,u.id)}<div>${u.age_band==="16–17"?`<p class="mute">Profile photos are for members aged 18 and over. Your initials are shown instead.</p>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm">${photoOf(u.id)?"Change photo":"Add a photo"}<input type="file" id="pf-photo" accept="image/*" hidden></label>${photoOf(u.id)?`<button type="button" class="btn sm" data-rmphoto="1">Remove</button>`:""}</div><p class="mute" style="font-size:.84rem;margin-top:6px">Only signed-in members can see it. We crop it to a square and remove hidden location data before it's uploaded.</p>`}</div></div></div>
+  <div class="fld"><span class="lbl">Profile photo</span><div class="pphoto">${av(u.name,"lg",false,u.id)}<div>${u.age_band==="16–17"?`<p class="mute">Profile photos are for members aged 18 and over. Your initials are shown instead.</p>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm">${photoOf(u.id)?"Change photo":"Add a photo"}<input type="file" id="pf-photo" accept="image/*" hidden></label>${photoOf(u.id)?`<button type="button" class="btn sm" data-adjphoto="1">Adjust framing</button><button type="button" class="btn sm" data-rmphoto="1">Remove</button>`:""}</div><p class="mute" style="font-size:.84rem;margin-top:6px">Only signed-in members can see it. You choose the framing, and hidden location data is removed before it's uploaded.</p>`}</div></div></div>
   <div class="fld"><label for="pf-n">Name</label><input id="pf-n" value="${esc(u.name)}" maxlength="80"></div>
   <div class="fld"><label for="pf-i">Island</label><input id="pf-i" value="${esc(u.island)}" maxlength="80"></div>
   <div class="fld"><label for="pf-b">About you</label><textarea id="pf-b" rows="3" maxlength="280" placeholder="What you work on, and what you'd like to connect about">${esc(u.bio||"")}</textarea></div>
@@ -1197,17 +1208,53 @@ async function gzShare(){
 }
 
 /* ============ profile photos ============ */
-function squarePhoto(file){
- return new Promise((ok,no)=>{
-  if(!file||!/^image\//.test(file.type))return no(new Error("Please choose a photo (JPG, PNG or similar)."));
-  if(file.size>20e6)return no(new Error("That photo is too big. Please pick one under 20 MB."));
-  const img=new Image(),u=URL.createObjectURL(file);
-  img.onload=()=>{const w=img.naturalWidth,h=img.naturalHeight,sz=Math.min(w,h),c=document.createElement("canvas");c.width=c.height=400;
-   const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(img,(w-sz)/2,(h-sz)/2,sz,sz,0,0,400,400);URL.revokeObjectURL(u);
-   c.toBlob(b=>b?ok(b):no(new Error("Couldn't read that photo.")),"image/jpeg",.85)};
-  img.onerror=()=>{URL.revokeObjectURL(u);no(new Error("Couldn't read that photo. Try a JPG or PNG."))};
-  img.src=u})}
-async function changePhoto(file){toast("Uploading your photo…");await act(async()=>{const b=await squarePhoto(file);await B.setPhoto(b)},"Photo saved")}
+const srcOf=p=>p?p.replace(/\.jpg$/,"-src.jpg"):null;
+function loadImg(src,cors){return new Promise((ok,no)=>{const i=new Image();if(cors)i.crossOrigin="anonymous";i.onload=()=>ok(i);i.onerror=()=>no(new Error("Couldn't read that photo. Try a JPG or PNG."));i.src=src})}
+const toBlob=(c,q=.86)=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("Couldn't save that photo.")),"image/jpeg",q));
+// Re-draws the photo at a sensible size. Re-drawing drops hidden data such as GPS location.
+async function cleanPhoto(file){
+ if(!file||!/^image\//.test(file.type))throw new Error("Please choose a photo (JPG, PNG or similar).");
+ if(file.size>20e6)throw new Error("That photo is too big. Please pick one under 20 MB.");
+ const u=URL.createObjectURL(file);try{const img=await loadImg(u);const max=LIVE?1600:800,k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+  const c=document.createElement("canvas");c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);c.getContext("2d").drawImage(img,0,0,c.width,c.height);return c}finally{URL.revokeObjectURL(u)}
+}
+let PE=null;
+function photoEditor(source){
+ const V=Math.min(300,Math.round(window.innerWidth*.72));
+ const w=source.width||source.naturalWidth,h=source.height||source.naturalHeight,cover=V/Math.min(w,h);
+ PE={src:source,w,h,V,cover,zoom:1,x:(V-w*cover)/2,y:(V-h*cover)/2};
+ const url=source.toDataURL?source.toDataURL("image/jpeg",.9):source.src;
+ openModal(`<h2 id="mt">Frame your photo</h2><p class="mute" style="margin-bottom:14px">Drag the photo to move it, and use the slider to zoom. The circle shows how it will look.</p>
+  <div class="pe-frame" id="pe-frame" tabindex="0" role="application" aria-label="Photo framing. Use the arrow keys to move the photo, and plus or minus to zoom." style="width:${V}px;height:${V}px"><img id="pe-img" src="${url}" alt="" draggable="false"><div class="pe-mask"></div></div>
+  <div class="pe-zoom"><span aria-hidden="true">−</span><label class="sr" for="pe-z">Zoom</label><input type="range" id="pe-z" min="1" max="4" step="0.01" value="1"><span aria-hidden="true">+</span></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px"><label class="btn">Choose another photo<input type="file" id="pe-file" accept="image/*" hidden></label><button class="btn" id="mclose">Cancel</button><button class="btn pri" id="pe-save">Save photo</button></div>`);
+ peDraw();
+ const fr=$("pe-frame");let drag=null;
+ fr.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,ox:PE.x,oy:PE.y};fr.setPointerCapture(e.pointerId)});
+ fr.addEventListener("pointermove",e=>{if(!drag)return;PE.x=drag.ox+e.clientX-drag.x;PE.y=drag.oy+e.clientY-drag.y;peDraw()});
+ const up=()=>drag=null;fr.addEventListener("pointerup",up);fr.addEventListener("pointercancel",up);
+ fr.addEventListener("wheel",e=>{e.preventDefault();peZoom(PE.zoom*(e.deltaY<0?1.08:1/1.08))},{passive:false});
+ fr.addEventListener("keydown",e=>{const m={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];
+  if(m){e.preventDefault();PE.x+=m[0];PE.y+=m[1];peDraw()}else if(e.key==="+"||e.key==="="){peZoom(PE.zoom*1.1)}else if(e.key==="-"){peZoom(PE.zoom/1.1)}});
+ $("pe-z").addEventListener("input",e=>peZoom(+e.target.value));
+ $("pe-save").addEventListener("click",peSave);
+ $("pe-file").addEventListener("change",async e=>{try{photoEditor(await cleanPhoto(e.target.files[0]))}catch(x){toast(friendly(x))}});
+}
+function peZoom(z){const s0=PE.cover*PE.zoom;PE.zoom=Math.min(4,Math.max(1,z));const s1=PE.cover*PE.zoom,c=PE.V/2;
+ PE.x=c-(c-PE.x)*s1/s0;PE.y=c-(c-PE.y)*s1/s0;const r=$("pe-z");if(r)r.value=PE.zoom;peDraw()}
+function peDraw(){const s=PE.cover*PE.zoom,W=PE.w*s,H=PE.h*s;
+ PE.x=Math.min(0,Math.max(PE.V-W,PE.x));PE.y=Math.min(0,Math.max(PE.V-H,PE.y));
+ const i=$("pe-img");if(i)i.style.cssText=`width:${W}px;height:${H}px;transform:translate(${PE.x}px,${PE.y}px)`}
+async function peSave(){
+ const b=$("pe-save");b.disabled=true;b.textContent="Saving…";
+ try{const s=PE.cover*PE.zoom,c=document.createElement("canvas");c.width=c.height=400;const x=c.getContext("2d");x.imageSmoothingQuality="high";
+  x.drawImage(PE.src,-PE.x/s,-PE.y/s,PE.V/s,PE.V/s,0,0,400,400);
+  let srcBlob;if(PE.src.toDataURL)srcBlob=await toBlob(PE.src,.86);else{const k=document.createElement("canvas");k.width=PE.w;k.height=PE.h;k.getContext("2d").drawImage(PE.src,0,0);srcBlob=await toBlob(k,.86)}
+  await B.setPhoto(await toBlob(c),srcBlob);closeModal();toast("Photo saved");rerender()}
+ catch(e){toast(friendly(e));b.disabled=false;b.textContent="Save photo"}
+}
+async function changePhoto(file){try{photoEditor(await cleanPhoto(file))}catch(e){toast(friendly(e))}}
+async function adjustPhoto(){try{const u=await B.photoSource();if(!u){toast("Please choose your photo again to reframe it.");return}photoEditor(await loadImg(u,true))}catch(e){toast(friendly(e))}}
 
 /* ============ router ============ */
 let keepScroll=false;
@@ -1242,6 +1289,7 @@ document.addEventListener("click",async e=>{
  if(e.target.closest("#guest")){guest=true;store.set("iyn-guest",true);location.hash="#learn";return}
  if(e.target.id==="mclose"||e.target.id==="modal"){closeModal();return}
  if(g("gzshare")){gzShare();return}
+ if(g("adjphoto")){adjustPhoto();return}
  if(g("rmphoto")){act(()=>B.removePhoto(),"Photo removed");return}
  if(g("gzretry")){gzLoad(true);return}
  if(e.target.closest("#searchbtn")){const s=$("searchwrap");s.classList.add("open");$("gq").focus();return}
