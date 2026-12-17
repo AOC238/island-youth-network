@@ -1,0 +1,165 @@
+ISLAND YOUTH NETWORK APP: HOW TO GO LIVE
+=========================================
+
+The app works straight away in demo mode, where everything stays on one device.
+To give members real accounts and live chat, connect it to a free Supabase
+database. This takes about an hour. Nothing needs coding.
+
+What's in this folder
+---------------------
+index.html           The app
+config.js            Where you paste your database keys (step 3)
+supabase-setup.sql   Creates the database, its security rules and the starter content (step 2)
+manifest.webmanifest, sw.js, icons/   Make it installable on phones
+
+
+STEP 1. Create the database (10 minutes)
+----------------------------------------
+1. Go to https://supabase.com and sign up with an Oileán email address.
+2. Create a new project:
+   - Name: Island Youth Network
+   - Database password: make a strong one and keep it in a password manager
+   - Region: West EU (Ireland), so members' data stays in the EU
+3. Wait a couple of minutes while it is set up.
+
+
+STEP 2. Set up the tables and security rules (5 minutes)
+--------------------------------------------------------
+1. In Supabase, open SQL Editor, then New query.
+2. Open supabase-setup.sql from this folder, copy everything, paste it in, and press Run.
+3. You should see "Success". This creates:
+   - member profiles, channels, messages, reports, events, opportunities,
+     saved opportunities and course progress
+   - the security rules (for example: under-18s can't post until a guardian
+     has given permission, only the team can post announcements, reports are
+     only visible to the team, nobody can see members' emails)
+   - live chat, and the starter channels, events and opportunities
+
+
+STEP 3. Connect the app (5 minutes)
+-----------------------------------
+1. In Supabase, open Project Settings, then API.
+2. Copy the Project URL and the "anon public" key.
+3. Open config.js in this folder with any text editor (TextEdit, Notepad) and
+   paste them between the quotes:
+     url: "https://xxxx.supabase.co",
+     anonKey: "eyJ..."
+4. Save the file. The anon key is designed to be public: the security rules
+   from step 2 are what protect the data. Never put the "service_role" key here.
+
+
+STEP 4. Put the app online (10 minutes)
+---------------------------------------
+1. Go to https://app.netlify.com/drop and drag this whole folder onto the page.
+2. Sign in to Netlify (or create an account) so the site is kept.
+3. Optional but recommended: give it the address app.oilean.ie.
+   In Netlify: Domain management, Add a domain, app.oilean.ie.
+   In Squarespace: Settings, Domains, oilean.ie, DNS, add the CNAME record
+   Netlify shows you. Then add an "Open the app" button on oilean.ie.
+4. Back in Supabase, open Authentication, then URL Configuration:
+   - Site URL: your app's address (for example https://app.oilean.ie)
+   - Redirect URLs: add the same address
+   This makes the "confirm your email" and "reset password" links open the app.
+
+
+STEP 5. Set up email sending (20 minutes, needed before inviting members)
+-------------------------------------------------------------------------
+Supabase's built-in email only sends to people on your Supabase team and is
+heavily rate-limited, so members wouldn't get their confirmation emails.
+1. Sign up for an email sending service such as Resend or Brevo (both have free plans).
+2. Verify the oilean.ie domain with them (they give you DNS records to add in Squarespace).
+3. In Supabase: Authentication, then Emails / SMTP Settings, turn on Custom SMTP and
+   paste the details from the email service. Use a sender like hello@oilean.ie.
+4. Optional: edit the email templates so they mention the Island Youth Network.
+
+
+STEP 6. Make yourself a team member (2 minutes)
+-----------------------------------------------
+1. Open the app and create your own account, then confirm your email.
+2. In Supabase SQL Editor, run this line (with your email):
+   update public.profiles set role = 'team'
+   where id = (select id from auth.users where email = 'adam@oilean.ie');
+3. Sign out and back in. Your Profile page now shows Team tools:
+   post announcements, add events and opportunities, review reports, and
+   record parent or guardian permission for 16 and 17 year olds.
+
+
+STEP 7. Add your talks
+-----------------------
+Signed in as a team member, open Learn, then "Add a talk". Paste a video link,
+the speaker, a summary and key points. Each talk gets its own discussion.
+Delete the three sample talks once you have real ones.
+Keeping talks members-only: the app only shows talks to signed-in members,
+but the video itself must be hosted privately too, or the link could be shared.
+- Vimeo (paid plan): set the video's privacy to "Hide from Vimeo" and limit
+  embedding to your app's address (for example app.oilean.ie). Paste the
+  link including any privacy code, e.g. https://vimeo.com/123456789/abcdef.
+- YouTube "unlisted" videos work, but anyone with the link can watch them.
+- A video file link (.mp4) also works.
+
+
+STEP 8. Link it from oilean.ie
+------------------------------
+In Squarespace, add a button or menu link called "Members' learning hub" (or
+"Island Youth Network") pointing to your app's address, for example
+https://app.oilean.ie. This works on every Squarespace plan, and members get
+one login for the website and the phone app. (Embedding the app inside a
+Squarespace page is possible on Business plans and above, but sign-in inside
+embedded pages is unreliable on iPhones, so a link is better.)
+
+
+STEP 9. Test before inviting anyone
+-----------------------------------
+With a second email address, sign up as a member and check that you can:
+post in General, report a message, save an opportunity and suggest one.
+React to a message and watch a talk. Then, as the team, remove the reported
+message and publish the suggestion.
+
+
+Before you invite members
+-------------------------
+- Safeguarding: write a short safeguarding policy for under-18 members, name
+  a designated person, and decide how you'll get guardian permission (for
+  example, email the guardian a consent form, then press "Permission received"
+  in Team tools).
+- Privacy: publish a privacy notice (what you store, why, for how long, and
+  how to delete it). Members can see their data and delete their account in
+  the app. Sign Supabase's Data Processing Agreement (in the dashboard).
+- Plan: on Supabase's free plan, a project with too little activity in a
+  week can be paused (you get a warning email first, and can restore it).
+  The Pro plan (from $25 a month) is never paused and includes daily backups.
+  Check current prices at https://supabase.com/pricing
+
+
+Not built yet (possible next steps)
+-----------------------------------
+- Notifications when the app is closed (needs a small server function)
+- Automatic emails to parents and guardians, and weekly deadline reminders
+- Private one-to-one messages: left out on purpose to keep young members safe
+- Photos and file uploads in chat
+
+
+CONTENT MANAGER (no more uploads for content)
+---------------------------------------------
+Open  <your site address>/admin.html  on any phone or computer, for example
+https://merry-bombolone-e377b4.netlify.app/admin.html
+Tip: on a phone, use "Add to Home Screen" so it opens like an app.
+
+Sign in with your normal Island Youth Network account. Only people with the
+team role can get in. Everyone else is turned away, and the database rules
+block them even if they find the page.
+
+What you can change, live, without touching Netlify:
+- Announcements: post, pin, unpin, delete
+- Talks: add, edit, hide, delete; upload slides or PDFs as resources
+- Events, Opportunities (including publishing member suggestions), News
+- Front page: headline, introduction and the four figures
+- Members: approve guardian permission, add or remove team members, handle reports
+- Files: upload images and PDFs (50 MB max each) and copy their links
+
+Files are public to anyone with the link, so don't upload private documents.
+Put videos on Vimeo (privacy: only on your site's domain) or unlisted YouTube.
+
+When do you still need to upload to Netlify? Only if the app's design or
+features change. Always use the existing site's Deploys tab and drag the
+folder in, so the address stays the same.

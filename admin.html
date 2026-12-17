@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Content manager · Island Youth Network</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#012e4f">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--navy:#012e4f;--teal:#0a7189;--sun:#ffb547;--coral:#d9480f;--bg:#f2f5f7;--card:#fff;--ink:#0c2132;--ink2:#3a5468;--mute:#66798a;--line:#dde5ea;--tint:#e7f2f5;--ok:#1f8a5b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:Archivo,Figtree,sans-serif;font-weight:700;margin:0;line-height:1.2}
+a{color:var(--teal)}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 0}
+.top .row{display:flex;align-items:center;gap:10px;max-width:960px;margin:0 auto}
+.top b{font:700 1.05rem Archivo,sans-serif}
+.top small{display:block;color:#a9c6d4;font-size:.78rem}
+.top .r{margin-left:auto;display:flex;gap:6px}
+.top .r a,.top .r button{color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:9px;padding:7px 11px;font-size:.85rem;font-weight:600;text-decoration:none}
+.tabs{display:flex;gap:4px;overflow-x:auto;max-width:960px;margin:10px auto 0;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:none;color:#cfe3ec;padding:10px 12px;font-weight:600;border-bottom:3px solid transparent;font-size:.92rem}
+.tabs button[aria-current=true]{color:#fff;border-bottom-color:var(--sun)}
+main{max-width:960px;margin:0 auto;padding:18px 14px 80px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.bar h1{font-size:1.4rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:700;font-size:.92rem;color:var(--ink);text-decoration:none}
+.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.sun{background:var(--sun);border-color:var(--sun);color:#1b1300}
+.btn.danger{color:var(--coral);border-color:#f3c9b8}
+.btn.sm{min-height:36px;padding:5px 10px;font-size:.84rem}
+.btn[disabled]{opacity:.5}
+.list{display:grid;gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
+.item .txt{flex:1}
+.item b{display:block;font-weight:700}
+.item .meta{color:var(--mute);font-size:.86rem}
+.item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:600px){.item{flex-direction:column}.item .acts{justify-content:flex-start}}
+.tag{display:inline-block;font-size:.74rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--tint);color:var(--ink2);margin-right:4px}
+.tag.warn{background:#fff1d6;color:#7a4b00}.tag.ok{background:#dcf3e7;color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.fld{display:grid;gap:5px;margin-top:14px}
+.fld label{font-weight:700;font-size:.9rem}
+.fld .help{color:var(--mute);font-size:.82rem}
+.fld input,.fld select,.fld textarea{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fbfcfd;min-height:46px;width:100%}
+.fld textarea{min-height:90px;resize:vertical}
+.ck{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:600}
+.ck input{width:22px;height:22px;accent-color:var(--teal)}
+.formacts{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.err{color:var(--coral);font-weight:600;margin-top:10px}
+.empty{color:var(--mute);padding:20px 0;text-align:center}
+.login{max-width:420px;margin:8vh auto 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 16px;border-radius:12px;font-weight:600;display:none;z-index:50;max-width:92vw}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:600px){.grid2{grid-template-columns:1fr}}
+.thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--tint);flex:none}
+.uploadrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.note{background:#fff8e8;border-radius:10px;padding:10px 12px;font-size:.88rem;color:#5c3d00;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:8px 12px;font-weight:600;font-size:.88rem}
+.seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+</style>
+</head>
+<body>
+<header class="top"><div class="row"><div><b>Content manager</b><small>Island Youth Network</small></div><div class="r"><a href="./index.html#home" target="_blank" rel="noopener">View site</a><button id="out" hidden>Sign out</button></div></div><nav class="tabs" id="tabs" hidden></nav></header>
+<main id="main"><p class="empty">Loading…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+{
+const CFG=window.IYN_CONFIG||{};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3000)};
+const fmtD=s=>s?new Date(String(s).slice(0,10)+"T12:00:00").toLocaleDateString("en-IE",{day:"numeric",month:"short",year:"numeric"}):"";
+const fmtT=s=>new Date(s).toLocaleString("en-IE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const friendly=e=>{const m=(e&&e.message)||String(e||"");if(/Invalid login/i.test(m))return"That email and password don't match.";if(/row-level security|permission denied/i.test(m))return"You don't have permission to do that.";if(/mime type|not supported/i.test(m))return"That file type isn't allowed. Use an image (PNG, JPG, WebP, GIF) or a PDF.";if(/exceeded|too large|maximum allowed size/i.test(m))return"That file is too big. The limit is 50 MB.";return m||"Something went wrong."};
+let sb=null,me=null,tab="announcements",editing=null,data={};
+
+const KINDS=["Funding","Exchanges and travel","Fellowships and training","Awards","Network"];
+const REGIONS=["Ireland","Europe","Global","Commonwealth","SIDS"];
+/* field types: text, textarea, url, date, number, select, bool, lines (array of text), links (array of {label,url}), image (url + upload) */
+const S={
+ talks:{label:"Talks",one:"talk",table:"talks",order:["created_at",false],
+  line:r=>[r.title,[r.speaker,r.topic,r.duration_min?r.duration_min+" min":""].filter(Boolean).join(" · "),[r.sample?'<span class="tag warn">Sample</span>':"",r.published===false?'<span class="tag warn">Hidden</span>':"",r.video_url?"":'<span class="tag warn">No video yet</span>'].join("")],
+  help:"For members-only talks, host the video on Vimeo with privacy limited to your site's address. Unlisted YouTube links work too, but anyone with the link can watch.",
+  fields:[{k:"title",l:"Title",req:1},{k:"speaker",l:"Speaker",req:1},{k:"speaker_role",l:"Speaker's role or organisation"},{k:"topic",l:"Topic",def:"General",help:"e.g. UN processes, Funding, Ocean"},{k:"video_url",l:"Video link",t:"url",help:"YouTube, Vimeo or a link to an .mp4 file"},{k:"duration_min",l:"Length in minutes",t:"number"},{k:"recorded_on",l:"Recorded on",t:"date"},{k:"summary",l:"Summary",t:"textarea"},{k:"key_points",l:"Key points",t:"lines",help:"One per line"},{k:"resources",l:"Resources",t:"links",help:"Slides, reading or links. Upload a PDF or add a link."},{k:"published",l:"Show to members",t:"bool",def:true},{k:"sample",l:"Mark as sample",t:"bool",def:false}]},
+ events:{label:"Events",one:"event",table:"events",order:["starts_on",false],
+  line:r=>[r.title,[fmtD(r.starts_on),r.place].filter(Boolean).join(" · "),new Date(r.starts_on)<new Date(new Date().toDateString())?'<span class="tag">Past</span>':'<span class="tag ok">Upcoming</span>'],
+  fields:[{k:"title",l:"Title",req:1},{k:"starts_on",l:"Date",t:"date",req:1},{k:"place",l:"Where",def:"Online"},{k:"url",l:"Link (optional)",t:"url",help:"Registration page, Zoom link page or more information"},{k:"description",l:"Description",t:"textarea"}]},
+ opportunities:{label:"Opportunities",one:"opportunity",table:"opportunities",order:["created_at",false],
+  line:r=>[r.title,[r.org,r.deadline?"Deadline "+fmtD(r.deadline):r.deadline_note].filter(Boolean).join(" · "),r.status==="pending"?'<span class="tag warn">Suggested by a member</span>':r.status==="rejected"?'<span class="tag">Not published</span>':(r.deadline&&new Date(r.deadline)<new Date(new Date().toDateString())?'<span class="tag">Closed</span>':'<span class="tag ok">Live</span>')],
+  sort:(a,b)=>(a.status==="pending"?0:1)-(b.status==="pending"?0:1),
+  fields:[{k:"title",l:"Title",req:1},{k:"org",l:"Who runs it",req:1},{k:"url",l:"Link to the official page",t:"url",req:1},{k:"kind",l:"Type",t:"select",opts:KINDS},{k:"region",l:"Region",t:"select",opts:REGIONS},{k:"deadline",l:"Deadline",t:"date"},{k:"deadline_note",l:"Deadline note",help:"e.g. 12:00 Brussels time, or 'Open all year'"},{k:"who",l:"Who can apply"},{k:"amount",l:"What you get"},{k:"summary",l:"Summary",t:"textarea"},{k:"status",l:"Status",t:"select",opts:["published","pending","rejected"],labels:{published:"Live on the site",pending:"Waiting for review",rejected:"Not published"},def:"published"},{k:"checked_on",l:"Last checked",t:"date",def:()=>new Date().toISOString().slice(0,10)}]},
+ news:{label:"News",one:"news item",table:"news",order:["published_on",false],
+  line:r=>[r.title,[r.tag,r.source,fmtD(r.published_on)].filter(Boolean).join(" · "),""],img:r=>r.image_url,
+  fields:[{k:"title",l:"Headline",req:1},{k:"tag",l:"Label",def:"News",help:"Short label, e.g. Network, EU, COP31"},{k:"summary",l:"Summary",t:"textarea"},{k:"source",l:"Source",def:"Oileán"},{k:"url",l:"Link to the full story",t:"url"},{k:"image_url",l:"Image (optional)",t:"image"},{k:"published_on",l:"Date",t:"date",def:()=>new Date().toISOString().slice(0,10)}]}
+};
+const TABS=[["announcements","Announcements"],["talks","Talks"],["events","Events"],["opportunities","Opportunities"],["news","News"],["front","Front page"],["members","Members"],["files","Files"]];
+
+/* ---------- start ---------- */
+async function start(){
+ if(!(CFG.url&&CFG.anonKey)){$("main").innerHTML=`<div class="card login"><h1>Not connected</h1><p>Add your Supabase details to config.js first.</p></div>`;return}
+ sb=window.supabase.createClient(CFG.url,CFG.anonKey);
+ const {data:{session}}=await sb.auth.getSession();
+ if(session)await afterLogin(session);else login();
+}
+function login(msg){
+ $("tabs").hidden=true;$("out").hidden=true;
+ $("main").innerHTML=`<form class="card login" id="lf"><h1>Sign in</h1><p style="color:var(--mute);margin-top:4px">For the Island Youth Network team. Use the same email and password as the app.</p>
+ <div class="fld"><label for="le">Email</label><input id="le" type="email" autocomplete="email" required></div>
+ <div class="fld"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div>
+ <p class="err" id="lerr">${esc(msg||"")}</p><div class="formacts"><button class="btn pri" type="submit">Sign in</button></div></form>`;
+}
+async function afterLogin(session){
+ const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id);
+ me=p&&p[0];
+ if(!me||me.role!=="team"){await sb.auth.signOut();return login("This account isn't on the Island Youth Network team. Ask Adam to add you.")}
+ $("out").hidden=false;$("tabs").hidden=false;drawTabs();go(location.hash.slice(1)||"announcements");
+}
+function drawTabs(){$("tabs").innerHTML=TABS.map(t=>`<button data-tab="${t[0]}" aria-current="${tab===t[0]}">${t[1]}</button>`).join("")}
+function go(t){tab=TABS.some(x=>x[0]===t)?t:"announcements";editing=null;history.replaceState(null,"","#"+tab);drawTabs();render()}
+
+/* ---------- data ---------- */
+async function load(key){
+ if(S[key]){const s=S[key];const {data:rows,error}=await sb.from(s.table).select("*").order(s.order[0],{ascending:s.order[1]});if(error)throw error;data[key]=s.sort?[...rows].sort(s.sort):rows;return}
+ if(key==="announcements"){const {data:rows,error}=await sb.from("messages").select("*").eq("channel_id","announcements").order("created_at",{ascending:false}).limit(100);if(error)throw error;data.announcements=rows;return}
+ if(key==="front"){const {data:rows,error}=await sb.from("site_settings").select("*");if(error)throw error;data.front={};rows.forEach(r=>data.front[r.key]=r.value);return}
+ if(key==="members"){const [p,r]=await Promise.all([sb.from("profiles").select("*").order("created_at",{ascending:false}),sb.from("reports").select("*").eq("status","open")]);if(p.error)throw p.error;data.members=p.data;data.reports=r.data||[];
+  const ids=[...new Set((r.data||[]).map(x=>x.message_id))];data.reported={};for(const id of ids){const {data:m}=await sb.from("messages").select("*").eq("id",id);if(m&&m[0])data.reported[id]=m[0]}return}
+ if(key==="files"){const {data:rows,error}=await sb.storage.from("uploads").list("",{limit:200,sortBy:{column:"created_at",order:"desc"}});if(error)throw error;data.files=(rows||[]).filter(f=>f.name&&!f.name.startsWith("."));return}
+}
+async function render(){
+ $("main").innerHTML=`<p class="empty">Loading…</p>`;
+ try{await load(tab)}catch(e){$("main").innerHTML=`<p class="err">${esc(friendly(e))}</p>`;return}
+ const v={announcements:vAnn,front:vFront,members:vMembers,files:vFiles}[tab];
+ $("main").innerHTML=v?v():(editing?vForm(tab):vList(tab));
+}
+const pubUrl=name=>sb.storage.from("uploads").getPublicUrl(name).data.publicUrl;
+async function upload(file){
+ const clean=file.name.toLowerCase().replace(/[^a-z0-9.\-]+/g,"-").replace(/-+/g,"-");
+ const name=new Date().toISOString().slice(0,10)+"-"+Math.random().toString(36).slice(2,7)+"-"+clean;
+ const {error}=await sb.storage.from("uploads").upload(name,file,{cacheControl:"3600",upsert:false,contentType:file.type||undefined});
+ if(error)throw error;return {name,url:pubUrl(name)};
+}
+
+/* ---------- generic lists and forms ---------- */
+function vList(key){
+ const s=S[key],rows=data[key]||[];
+ return `<div class="bar"><h1>${s.label}</h1><button class="btn sun" data-new="1">+ Add ${s.one}</button></div>${s.help?`<p class="note">${esc(s.help)}</p>`:""}
+ <div class="list">${rows.length?rows.map(r=>{const [t,m,tags]=s.line(r);const img=s.img&&s.img(r);return `<div class="item">${img?`<img class="thumb" src="${esc(img)}" alt="">`:""}<div class="txt"><b>${esc(t)}</b><span class="meta">${esc(m)}</span><div style="margin-top:4px">${tags||""}</div></div><div class="acts">${key==="opportunities"&&r.status==="pending"?`<button class="btn sm sun" data-status="${r.id}|published">Publish</button>`:""}<button class="btn sm" data-edit="${r.id}">Edit</button><button class="btn sm danger" data-del="${r.id}">Delete</button></div></div>`}).join(""):`<p class="empty">Nothing here yet.</p>`}</div>`;
+}
+function fieldHTML(f,val){
+ const id="f-"+f.k,help=f.help?`<span class="help">${esc(f.help)}</span>`:"";
+ if(val===undefined||val===null)val=typeof f.def==="function"?f.def():f.def;
+ switch(f.t){
+  case "textarea":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><textarea id="${id}">${esc(val||"")}</textarea>${help}</div>`;
+  case "lines":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><textarea id="${id}">${esc((val||[]).join("\n"))}</textarea>${help}</div>`;
+  case "links":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><textarea id="${id}" placeholder="Slides | https://...">${esc((val||[]).map(r=>`${r.label} | ${r.url}`).join("\n"))}</textarea><span class="help">One per line: name | link. ${esc(f.help||"")}</span><div class="uploadrow"><label class="btn sm">Upload a PDF or image<input type="file" data-addlink="${id}" accept="application/pdf,image/*" hidden></label></div></div>`;
+  case "image":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><input id="${id}" type="url" value="${esc(val||"")}" placeholder="https://..."><div class="uploadrow">${val?`<img class="thumb" src="${esc(val)}" alt="">`:""}<label class="btn sm">Upload an image<input type="file" data-setimg="${id}" accept="image/*" hidden></label></div>${help}</div>`;
+  case "bool":return `<label class="ck"><input type="checkbox" id="${id}"${val?" checked":""}> ${esc(f.l)}</label>`;
+  case "select":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><select id="${id}">${f.opts.map(o=>`<option value="${esc(o)}"${o===val?" selected":""}>${esc((f.labels&&f.labels[o])||o)}</option>`).join("")}</select>${help}</div>`;
+  default:return `<div class="fld"><label for="${id}">${esc(f.l)}${f.req?" *":""}</label><input id="${id}" type="${f.t==="url"?"url":f.t==="date"?"date":f.t==="number"?"number":"text"}" value="${esc(val??"")}"${f.t==="url"?' placeholder="https://..."':""}>${help}</div>`;
+ }
+}
+function vForm(key){
+ const s=S[key],row=editing==="new"?{}:(data[key]||[]).find(r=>String(r.id)===String(editing))||{};
+ return `<div class="bar"><h1>${editing==="new"?"Add "+s.one:"Edit "+s.one}</h1></div>${s.help?`<p class="note">${esc(s.help)}</p>`:""}<form class="card" id="ef">${s.fields.map(f=>fieldHTML(f,editing==="new"?undefined:row[f.k])).join("")}
+ <p class="err" id="eerr"></p><div class="formacts"><button class="btn pri" type="submit">Save</button><button class="btn" type="button" data-cancel="1">Cancel</button></div></form>`;
+}
+function readForm(key){
+ const out={},s=S[key];
+ for(const f of s.fields){const el=$("f-"+f.k);if(!el)continue;let v=f.t==="bool"?el.checked:el.value.trim();
+  if(f.t==="lines")v=v.split("\n").map(x=>x.trim()).filter(Boolean);
+  else if(f.t==="links")v=v.split("\n").map(x=>x.split("|").map(y=>y.trim())).filter(p=>p.length>=2&&/^https:\/\//.test(p[p.length-1])).map(p=>({label:p.slice(0,-1).join(" | ")||"Link",url:p[p.length-1]}));
+  else if(f.t==="number")v=v?+v:null;
+  else if(f.t!=="bool"&&v==="")v=null;
+  if(f.req&&(v===null||v===""))throw new Error(`Please fill in "${f.l}".`);
+  if((f.t==="url"||f.t==="image")&&v&&!/^https:\/\//.test(v))throw new Error(`"${f.l}" should start with https://`);
+  out[f.k]=v}
+ return out;
+}
+
+/* ---------- announcements ---------- */
+function vAnn(){
+ const rows=data.announcements||[];
+ return `<div class="bar"><h1>Announcements</h1></div>
+ <form class="card" id="af"><div class="fld" style="margin-top:0"><label for="at">New announcement</label><textarea id="at" maxlength="1000" placeholder="Posted to # Announcements for every member"></textarea></div><label class="ck"><input type="checkbox" id="ap"> Pin it to the top</label><div class="formacts"><button class="btn pri" type="submit">Post</button></div></form>
+ <h2 style="font-size:1.05rem;margin:22px 0 10px">Posted</h2>
+ <div class="list">${rows.length?rows.map(m=>`<div class="item"><div class="txt"><b style="font-weight:500;white-space:pre-wrap">${esc(m.body)}</b><span class="meta">${esc(m.author_name)} · ${esc(fmtT(m.created_at))}</span><div>${m.pinned?'<span class="tag ok">Pinned</span>':""}${m.removed?'<span class="tag">Hidden</span>':""}</div></div><div class="acts"><button class="btn sm" data-pin="${m.id}|${m.pinned?0:1}">${m.pinned?"Unpin":"Pin"}</button><button class="btn sm danger" data-delmsg="${m.id}">Delete</button></div></div>`).join(""):`<p class="empty">No announcements yet.</p>`}</div>`;
+}
+/* ---------- front page ---------- */
+function vFront(){
+ const h=data.front.hero||{},st=data.front.stats||{items:[]};const items=[...(st.items||[])];while(items.length<4)items.push({n:"",label:""});
+ return `<div class="bar"><h1>Front page</h1></div><p class="note">This is what visitors see before they sign in.</p>
+ <form class="card" id="ff"><h2 style="font-size:1.05rem">Welcome banner</h2>
+ <div class="fld"><label for="hk">Small line above the headline</label><input id="hk" value="${esc(h.kicker||"")}"></div>
+ <div class="fld"><label for="ht">Headline</label><input id="ht" value="${esc(h.title||"")}" maxlength="120"></div>
+ <div class="fld"><label for="hl">Introduction</label><textarea id="hl" maxlength="600">${esc(h.lead||"")}</textarea></div>
+ <h2 style="font-size:1.05rem;margin-top:22px">Figures</h2>
+ ${items.slice(0,4).map((it,i)=>`<div class="grid2"><div class="fld"><label for="sn${i}">Number</label><input id="sn${i}" value="${esc(it.n)}" maxlength="10"></div><div class="fld"><label for="sl${i}">Label</label><input id="sl${i}" value="${esc(it.label)}" maxlength="80"></div></div>`).join("")}
+ <div class="fld"><label for="sno">Note under the figures</label><input id="sno" value="${esc(st.note||"")}"></div>
+ <div class="formacts"><button class="btn pri" type="submit">Save front page</button></div></form>`;
+}
+/* ---------- members ---------- */
+let mf="all";
+function vMembers(){
+ let rows=data.members||[];const waiting=rows.filter(m=>m.age_band==="16–17"&&!m.guardian_ok);
+ if(mf==="team")rows=rows.filter(m=>m.role==="team");if(mf==="waiting")rows=waiting;
+ const reps=data.reports||[];
+ return `<div class="bar"><h1>Members</h1><span class="seg">${[["all","All ("+(data.members||[]).length+")"],["team","Team"],["waiting","Waiting ("+waiting.length+")"]].map(s=>`<button data-mf="${s[0]}" aria-pressed="${mf===s[0]}">${s[1]}</button>`).join("")}</span></div>
+ ${reps.length?`<div class="card" style="margin-bottom:14px;border-color:#f3c9b8"><h2 style="font-size:1.05rem">Reported messages (${reps.length})</h2>${reps.map(r=>{const m=data.reported[r.message_id];return `<div class="item" style="margin-top:10px"><div class="txt"><b style="font-weight:500">${esc(m?m.body:"(message not found)")}</b><span class="meta">${esc(m?m.author_name+" in # "+m.channel_id:"")}${r.reason?" · Reason: "+esc(r.reason):""}</span></div><div class="acts"><button class="btn sm danger" data-rep="${r.id}|removed|${r.message_id}">Remove message</button><button class="btn sm" data-rep="${r.id}|kept|${r.message_id}">Keep</button></div></div>`}).join("")}</div>`:""}
+ <div class="list">${rows.length?rows.map(m=>`<div class="item"><div class="txt"><b>${esc(m.name)}</b><span class="meta">${esc(m.island)} · ${esc(m.region)} · ${esc(m.age_band)} · joined ${esc(fmtD(m.created_at))}</span><div>${m.role==="team"?'<span class="tag ok">Team</span>':""}${m.age_band==="16–17"?(m.guardian_ok?'<span class="tag">Guardian OK</span>':`<span class="tag warn">Needs guardian permission</span>`):""}${m.in_directory?'<span class="tag">In members list</span>':""}</div>${m.age_band==="16–17"&&!m.guardian_ok&&m.guardian_email?`<span class="meta">Guardian: ${esc(m.guardian_email)}</span>`:""}</div>
+  <div class="acts">${m.age_band==="16–17"&&!m.guardian_ok?`<button class="btn sm sun" data-guard="${m.id}">Permission received</button>`:""}${m.id!==me.id?`<button class="btn sm" data-role="${m.id}|${m.role==="team"?"member":"team"}">${m.role==="team"?"Remove from team":"Make team member"}</button>`:""}</div></div>`).join(""):`<p class="empty">No one here.</p>`}</div>`;
+}
+/* ---------- files ---------- */
+function vFiles(){
+ const rows=data.files||[];
+ return `<div class="bar"><h1>Files</h1><label class="btn sun">+ Upload<input type="file" id="fu" accept="application/pdf,image/*" multiple hidden></label></div>
+ <p class="note">Images and PDFs, up to 50 MB each. Anyone with a file's link can open it, so don't upload anything private. Put videos on Vimeo or YouTube instead.</p>
+ <div class="list">${rows.length?rows.map(f=>{const u=pubUrl(f.name),img=/\.(png|jpe?g|webp|gif)$/i.test(f.name);return `<div class="item">${img?`<img class="thumb" src="${esc(u)}" alt="">`:`<span class="thumb" style="display:grid;place-items:center;font-weight:800;color:var(--teal)">PDF</span>`}<div class="txt"><b style="word-break:break-all">${esc(f.name.replace(/^\d{4}-\d{2}-\d{2}-[a-z0-9]{5}-/,""))}</b><span class="meta">${esc(fmtD(f.created_at))}${f.metadata&&f.metadata.size?" · "+Math.round(f.metadata.size/1024)+" KB":""}</span></div><div class="acts"><button class="btn sm" data-copy="${esc(u)}">Copy link</button><a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">Open</a><button class="btn sm danger" data-delfile="${esc(f.name)}">Delete</button></div></div>`}).join(""):`<p class="empty">No files yet.</p>`}</div>`;
+}
+
+/* ---------- interaction ---------- */
+const confirmed=el=>{if(el.dataset.sure)return true;el.dataset.sure=1;const o=el.textContent;el.textContent="Tap again to confirm";setTimeout(()=>{if(el.isConnected){delete el.dataset.sure;el.textContent=o}},4000);return false};
+async function run(fn,ok){try{await fn();if(ok)toast(ok);await render()}catch(e){toast(friendly(e))}}
+document.addEventListener("click",async e=>{
+ const g=k=>e.target.closest(`[data-${k}]`);let el;
+ if(e.target.id==="out"){await sb.auth.signOut();me=null;login();return}
+ if(el=g("tab")){go(el.dataset.tab);return}
+ if(el=g("new")){editing="new";render();return}
+ if(el=g("edit")){editing=el.dataset.edit;render();return}
+ if(el=g("cancel")){editing=null;render();return}
+ if(el=g("del")){if(!confirmed(el))return;const s=S[tab];run(async()=>{const {error}=await sb.from(s.table).delete().eq("id",el.dataset.del);if(error)throw error},"Deleted");return}
+ if(el=g("status")){const [id,st]=el.dataset.status.split("|");run(async()=>{const {error}=await sb.from("opportunities").update({status:st}).eq("id",id);if(error)throw error},"Published");return}
+ if(el=g("pin")){const [id,v]=el.dataset.pin.split("|");run(async()=>{const {error}=await sb.from("messages").update({pinned:v==="1"}).eq("id",id);if(error)throw error},v==="1"?"Pinned":"Unpinned");return}
+ if(el=g("delmsg")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.from("messages").delete().eq("id",el.dataset.delmsg);if(error)throw error},"Deleted");return}
+ if(el=g("mf")){mf=el.dataset.mf;$("main").innerHTML=vMembers();return}
+ if(el=g("guard")){run(async()=>{const {error}=await sb.from("profiles").update({guardian_ok:true}).eq("id",el.dataset.guard);if(error)throw error},"Permission recorded. They can post now.");return}
+ if(el=g("role")){if(!confirmed(el))return;const [id,role]=el.dataset.role.split("|");run(async()=>{const {error}=await sb.from("profiles").update({role}).eq("id",id);if(error)throw error},role==="team"?"Added to the team":"Removed from the team");return}
+ if(el=g("rep")){const [rid,action,mid]=el.dataset.rep.split("|");run(async()=>{if(action==="removed"){const {error}=await sb.from("messages").update({removed:true}).eq("id",mid);if(error)throw error}const {error}=await sb.from("reports").update({status:action}).eq("id",rid);if(error)throw error},action==="removed"?"Message removed":"Report closed");return}
+ if(el=g("copy")){try{await navigator.clipboard.writeText(el.dataset.copy);toast("Link copied")}catch(x){prompt("Copy this link:",el.dataset.copy)}return}
+ if(el=g("delfile")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.storage.from("uploads").remove([el.dataset.delfile]);if(error)throw error},"File deleted");return}
+});
+document.addEventListener("change",async e=>{
+ const t=e.target;
+ if(t.id==="fu"&&t.files.length){toast("Uploading…");try{for(const f of t.files)await upload(f);toast(t.files.length>1?"Files uploaded":"File uploaded");await render()}catch(x){toast(friendly(x))}return}
+ if(t.dataset.addlink&&t.files[0]){const f=t.files[0];toast("Uploading…");try{const r=await upload(f);const ta=$(t.dataset.addlink);ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+`${f.name.replace(/\.[^.]+$/,"")} | ${r.url}`;toast("Uploaded and added. Remember to save.")}catch(x){toast(friendly(x))}return}
+ if(t.dataset.setimg&&t.files[0]){toast("Uploading…");try{const r=await upload(t.files[0]);$(t.dataset.setimg).value=r.url;toast("Image uploaded. Remember to save.")}catch(x){toast(friendly(x))}return}
+});
+document.addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.target;
+ if(f.id==="lf"){$("lerr").textContent="";const {data:d,error}=await sb.auth.signInWithPassword({email:$("le").value.trim(),password:$("lp").value});if(error){$("lerr").textContent=friendly(error);return}await afterLogin(d.session);return}
+ if(f.id==="ef"){let row;try{row=readForm(tab)}catch(x){$("eerr").textContent=x.message;return}
+  const s=S[tab];const btn=f.querySelector("[type=submit]");btn.disabled=true;
+  try{const r=editing==="new"?await sb.from(s.table).insert(row):await sb.from(s.table).update(row).eq("id",editing);if(r.error)throw r.error;editing=null;toast("Saved. It's live on the site now.");await render()}catch(x){btn.disabled=false;$("eerr").textContent=friendly(x)}return}
+ if(f.id==="af"){const body=$("at").value.trim();if(!body)return;run(async()=>{const {error}=await sb.from("messages").insert({channel_id:"announcements",body,pinned:$("ap").checked,user_id:me.id,author_name:me.name,author_island:me.island});if(error)throw error},"Posted to Announcements");return}
+ if(f.id==="ff"){const hero={kicker:$("hk").value.trim(),title:$("ht").value.trim(),lead:$("hl").value.trim()};
+  const items=[0,1,2,3].map(i=>({n:$("sn"+i).value.trim(),label:$("sl"+i).value.trim()})).filter(x=>x.n||x.label);
+  if(!hero.title){toast("Please keep a headline.");return}
+  run(async()=>{for(const [key,value] of [["hero",hero],["stats",{items,note:$("sno").value.trim()}]]){const {error}=await sb.from("site_settings").upsert({key,value,updated_at:new Date().toISOString()});if(error)throw error}},"Front page saved. It's live now.");return}
+});
+window.addEventListener("hashchange",()=>{if(me)go(location.hash.slice(1))});
+start().catch(e=>{$("main").innerHTML=`<p class="err">${esc(friendly(e))}</p>`});
+}
+</script>
+</body>
+</html>
