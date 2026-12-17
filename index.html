@@ -348,6 +348,51 @@ a.mini:hover{border-color:var(--teal)}
 .fadein{animation:fi .25s ease-out}
 @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
+/* Island Guesser */
+.gz-teaser{display:flex;align-items:center;gap:14px;margin-top:18px;text-decoration:none;color:inherit;border-left:5px solid var(--sun)}
+.gz-teaser h3{font-size:1.15rem;margin:2px 0}
+.gz-teaser .btn{margin-left:auto;flex:none}
+.gz-ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--tint);color:var(--teal);flex:none}
+.gz-ic svg{width:26px;height:26px}
+.gz{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+@media(max-width:900px){.gz{grid-template-columns:1fr}}
+.gz-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.gz-clues{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.gz-clues li{padding:10px 12px;border-radius:12px;background:var(--tint);line-height:1.4}
+.gz-clues li span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--teal);margin-bottom:2px}
+.gz-clues li.off{background:none;border:1px dashed var(--line);color:var(--mute);font-size:.88rem}
+.gz-clues li.off span{color:var(--mute)}
+.gz-clues li.on:last-child{animation:fi .35s ease}
+.gz-guesses{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:6px}
+.gz-g{display:grid;grid-template-columns:minmax(0,1fr) auto 34px 64px;gap:10px;align-items:center;min-height:46px;padding:6px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.gz-g.empty{background:none;border-style:dashed}
+.gz-g .gn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gz-g .gk{color:var(--ink2);font-variant-numeric:tabular-nums;font-size:.92rem}
+.gz-g .gd{display:grid;place-items:center;color:var(--teal)}
+.gz-g .gd svg{width:22px;height:22px;transition:transform .4s}
+.gz-g .gp{position:relative;height:26px;border-radius:8px;background:var(--tint);overflow:hidden}
+.gz-g .gp::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:linear-gradient(90deg,#ffd58a,var(--sun))}
+.gz-g .gp b{position:relative;display:block;text-align:center;font-size:.8rem;line-height:26px}
+.gz-g.ok{grid-template-columns:minmax(0,1fr) auto 34px;background:#dcf3e7;border-color:#9fd8bb;color:#0f5132}
+.gz-form{display:flex;gap:8px;margin-top:14px}
+.gz-form input{flex:1;min-width:0;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:48px;font-size:16px}
+.gz-result{margin-top:16px}
+.gz-result.win{border-color:#9fd8bb}
+.gz-result h2{font-size:1.4rem;margin-bottom:6px}
+.gz-grid{font-size:1.5rem;letter-spacing:4px;margin-top:10px}
+.gz-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;margin:10px 0}
+.gz-stats b{display:block;font-size:1.35rem;font-family:Archivo,sans-serif}
+.gz-stats span{font-size:.74rem;color:var(--mute)}
+.gz-dist div{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:.84rem}
+.gz-dist span{width:12px;color:var(--mute)}
+.gz-dist i{font-style:normal;background:var(--teal);color:#fff;border-radius:6px;padding:1px 7px;text-align:right;font-weight:700;min-width:22px}
+.gz-board{list-style:none;margin:10px 0 0;padding:0;counter-reset:r}
+.gz-board li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);counter-increment:r}
+.gz-board li::before{content:counter(r);width:20px;color:var(--mute);font-weight:700}
+.gz-board li span{flex:1}
+.gz-board small{display:block;color:var(--mute);font-size:.78rem}
+.gz-board li.me{font-weight:700}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -402,6 +447,7 @@ const IC={
  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
  coin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3 3 7 3s7-1.3 7-3v-5"/></svg>',
  ext:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+ game:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
  star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>'
 };
 Object.assign(IC,{
@@ -548,6 +594,10 @@ function rxDel(mid,emoji,user){const r=C.rx[mid];if(!r||!r[emoji])return;r[emoji
 
 /* ============ backend: demo (this device) ============ */
 const Demo={
+ guesserNames(){return ISLANDS.map(i=>i.name).sort((a,b)=>a.localeCompare(b))},
+ async guesser(n){return gzDemo(n)},
+ async guesserMine(){if(!C.me)return null;const h=store.get("iyn-gz-hist",{});return Object.entries(h).map(([day,v])=>({day,solved:v.solved,finished:true,guesses:Array(v.n).fill("")}))},
+ async guesserBoard(){if(!C.me||!C.me.in_directory)return[];const st=gzStreaks(await this.guesserMine());return st.played?[{name:C.me.name.split(" ")[0],island:C.me.island,streak:st.cur,me:true}]:[]},
  async init(){
   C.channels=DEMO_CHANNELS;C.msgs={};
   [...DEMO_MSGS,...L.msgs].forEach(m=>addMsg({...m,removed:L.removed.includes(m.id)}));
@@ -593,6 +643,14 @@ const friendly=e=>{const m=(e&&e.message)||String(e||"");
  if(/row-level security/i.test(m))return"You don't have permission to do that.";
  return m||"Something went wrong. Please try again."};
 const Live={
+ async guesserNames(){const {data,error}=await sb.rpc("guesser_names");if(error)throw error;return data||[]},
+ async guesser(n){
+  if(C.me){const {data,error}=await sb.rpc("guesser_today",n?{p_new:n}:{});if(error)throw error;return data}
+  let st=store.get("iyn-gz",{});const list=st.day===gzToday()?st.g||[]:[];
+  const {data,error}=await sb.rpc("guesser_today",{p_guesses:n?[...list,n]:list});if(error)throw error;
+  if(data.ready)store.set("iyn-gz",{day:gzToday(),g:data.guesses.map(x=>x.name)});return data},
+ async guesserMine(){if(!C.me)return null;const {data,error}=await sb.from("guesser_plays").select("day,solved,finished,guesses").order("day",{ascending:false}).limit(400);if(error)throw error;return data||[]},
+ async guesserBoard(){if(!C.me)return[];const {data,error}=await sb.rpc("guesser_leaderboard");if(error)throw error;return data||[]},
  async init(){
   sb=window.supabase.createClient(CFG.url,CFG.anonKey);
   sb.auth.onAuthStateChange(ev=>{
@@ -688,12 +746,12 @@ function notify(m){
 function refreshLive(){drawNav(curTab);const box=$("msgs");if(box&&!(document.activeElement&&document.activeElement.id==="ctext")){rerender()}else if(box){box.innerHTML=msgList(box.dataset.room);box.scrollTop=box.scrollHeight}}
 
 /* ============ navigation ============ */
-const TABS=[["home","Home","home"],["learn","Learn","learn"],["opportunities","Opportunities","star"],["community","Community","chat"],["events","Events","events"]];
+const TABS=[["home","Home","home"],["learn","Learn","learn"],["opportunities","Opportunities","star"],["community","Community","chat"],["events","Events","events"],["play","Island Guesser","game"]];
 let curTab="home";
 function drawNav(cur){
  const u=unreadAll();
  const a=t=>`<a href="#${t[0]}" aria-current="${cur===t[0]?"page":"false"}">${IC[t[2]]}<span>${t[1]}</span>${t[0]==="community"&&u?`<span class="dot" aria-label="${u} unread">${u>99?"99+":u}</span>`:""}</a>`;
- $("nav1").innerHTML=TABS.map(a).join("");$("nav2").innerHTML=TABS.map(a).join("");
+ $("nav1").innerHTML=TABS.map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play").map(a).join("");
  $("side-me").innerHTML=C.me?`${av(C.me.name)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
  $("side-me").href=C.me?"#profile":"#join";
  $("top-me").innerHTML=C.me?av(C.me.name,"sm"):`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":"#join";
@@ -777,6 +835,7 @@ function vLanding(){
  <div class="vals"><div class="card val"><div class="ic">${IC.talk}</div><h3>Learn from talks and courses</h3><p class="mute">Recorded talks from people working on island issues, and 10-minute courses on the UN, the EU and island finance.</p></div>
   <div class="card val"><div class="ic">${IC.star}</div><h3>Find opportunities</h3><p class="mute">Grants, exchanges, fellowships and delegations for young islanders, sorted by deadline, with calendar reminders.</p></div>
   <div class="card val"><div class="ic">${IC.users}</div><h3>Connect with island leaders</h3><p class="mute">Talk with young islanders from the Atlantic to the Pacific in channels moderated by the Island Youth Network team.</p></div></div>
+ ${gzTeaser()}
  ${teasers.length?`<div class="sec-h"><h2>Members' talks</h2><a href="#learn">See the library</a></div><div class="talks">${teasers.map(talkCard).join("")}</div>`:""}
  <div class="sec-h"><h2>Closing soon</h2><a href="#opportunities">All opportunities</a></div><div class="grid3">${soon.map(oppMini).join("")||`<p class="empty">No upcoming deadlines.</p>`}</div>
  ${SITE.stats.items.length?`<div class="sec-h"><h2>The network so far</h2></div>
@@ -804,6 +863,7 @@ function vHome(){
   ${talk?`<a class="card wk" href="#talk-${esc(talk.id)}"><span class="kick">${watched(talk)?"Watch again":"Up next to watch"}</span><div class="thumb" style="box-shadow:none">${thumbSVG(talk)}<div class="play"><span>${IC.play}</span></div></div><h3>${esc(talk.title)}</h3></a>`:""}
   ${opp?`<a class="card wk" href="#opportunities-${esc(opp.id)}" style="border-left:5px solid ${KCOL[opp.kind]||"#0a7189"}"><span class="kick">Closing soonest</span><div>${dlBadge(opp)}</div><h3>${esc(opp.title)}</h3><p class="mute">${esc(opp.org)}</p></a>`:""}
  </div>
+ ${gzTeaser()}
  <div class="grid2" style="margin-top:6px">
   <div><div class="sec-h"><h2>From the community</h2><a href="#community">Join the conversation</a></div><div class="card feed">${feed.length?feed.map(m=>`<div class="it">${av(m.author_name,"",m.author_team)}<div><div class="who">${m.author_team?"Island Youth Network team":esc(m.author_name)}<span>in <a href="#community-${esc(m.ch.id)}"># ${esc(m.ch.name)}</a> · ${esc(ago(m.created_at))}</span></div><div class="txt">${esc(m.body)}</div></div></div>`).join(""):`<p class="empty">No conversations yet. <a href="#community-general">Start one</a>.</p>`}</div></div>
   <div><div class="sec-h"><h2>Announcements</h2><a href="#community-announcements">See all</a></div><div class="card feed">${ann.length?ann.map(m=>`<div class="it">${av("",'',true)}<div><div class="who">Island Youth Network team<span>${esc(ago(m.created_at))}</span></div><div class="txt">${esc(m.body)}</div></div></div>`).join(""):`<p class="empty">No announcements yet.</p>`}</div>
@@ -1005,6 +1065,104 @@ async function shareOpp(o){
  openModal(`<h2 id="mt">Share this opportunity</h2><p style="margin:8px 0 14px">${esc(text)}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text+" "+o.url)}">Share on WhatsApp</a><a class="btn" href="mailto:?subject=${encodeURIComponent(o.title)}&body=${encodeURIComponent(text+"\n\n"+o.url)}">Email</a><button class="btn" data-copy="${esc(o.url)}">Copy link</button><button class="btn" id="mclose">Close</button></div>`);
 }
 
+/* ============ Island Guesser (daily game) ============ */
+const ISLANDS=[{"name": "Inis Mór", "aliases": ["Inishmore", "Inis Mor", "Árainn"], "lat": 53.12, "lon": -9.72, "clues": ["Atlantic Ocean, off Europe's west coast", "About 31 km²", "About 800 people", "Irish and English", "Dún Aonghasa, a prehistoric stone fort on the edge of sheer cliffs", "Ireland: the largest of the Aran Islands, County Galway"], "link": "https://en.wikipedia.org/wiki/Inis_M%C3%B3r"}, {"name": "Clare Island", "aliases": ["Oileán Chliara"], "lat": 53.8, "lon": -9.99, "clues": ["Atlantic Ocean, at the mouth of a bay in western Europe", "About 16 km²", "Fewer than 200 people", "English", "A tower house linked to the 'pirate queen' Gráinne Mhaol (Grace O'Malley)", "Ireland: Clew Bay, County Mayo"], "link": "https://en.wikipedia.org/wiki/Clare_Island"}, {"name": "Achill Island", "aliases": ["Achill", "Acaill"], "lat": 53.96, "lon": -10.0, "clues": ["Atlantic Ocean, off Europe's west coast", "About 148 km²", "About 2,500 people", "English and Irish", "The largest island off its country's coast, joined to the mainland by a bridge", "Ireland: County Mayo"], "link": "https://en.wikipedia.org/wiki/Achill_Island"}, {"name": "Tory Island", "aliases": ["Toraigh", "Tory"], "lat": 55.27, "lon": -8.23, "clues": ["Atlantic Ocean, off the north-west of Europe", "About 3 km²", "Fewer than 150 people", "Irish and English", "Islanders choose a 'king' who welcomes visitors off the ferry", "Ireland: County Donegal"], "link": "https://en.wikipedia.org/wiki/Tory_Island"}, {"name": "Cape Clear Island", "aliases": ["Cape Clear", "Oileán Chléire", "Clear Island"], "lat": 51.43, "lon": -9.5, "clues": ["Atlantic Ocean, off south-west Europe's edge", "About 6.5 km²", "About 100 people", "Irish and English", "The southernmost inhabited island of its country, with a bird observatory", "Ireland: County Cork"], "link": "https://en.wikipedia.org/wiki/Cape_Clear_Island"}, {"name": "Sardinia", "aliases": ["Sardegna"], "lat": 40.1, "lon": 9.0, "clues": ["Mediterranean Sea", "About 24,000 km²", "About 1.6 million people", "Italian and Sardinian", "Thousands of nuraghe, Bronze Age stone towers", "Italy (an autonomous region)"], "link": "https://en.wikipedia.org/wiki/Sardinia"}, {"name": "Sicily", "aliases": ["Sicilia"], "lat": 37.6, "lon": 14.0, "clues": ["Mediterranean Sea", "About 25,700 km², the largest in its sea", "About 4.8 million people", "Italian and Sicilian", "Mount Etna, one of the world's most active volcanoes", "Italy (an autonomous region)"], "link": "https://en.wikipedia.org/wiki/Sicily"}, {"name": "Crete", "aliases": ["Kriti", "Κρήτη"], "lat": 35.2, "lon": 24.9, "clues": ["Mediterranean Sea", "About 8,300 km²", "About 620,000 people", "Greek", "The Bronze Age palace of Knossos", "Greece"], "link": "https://en.wikipedia.org/wiki/Crete"}, {"name": "Malta", "aliases": ["Malta island"], "lat": 35.9, "lon": 14.4, "clues": ["Mediterranean Sea", "About 250 km²", "About half a million people", "Maltese and English", "The main island of the smallest country in the European Union", "Malta"], "link": "https://en.wikipedia.org/wiki/Malta_(island)"}, {"name": "Cyprus", "aliases": ["Kıbrıs", "Κύπρος"], "lat": 35.0, "lon": 33.2, "clues": ["Eastern Mediterranean Sea", "About 9,250 km²", "About 1.3 million people", "Greek and Turkish", "An island divided by a UN buffer zone since 1974", "The Republic of Cyprus, an EU member state"], "link": "https://en.wikipedia.org/wiki/Cyprus"}, {"name": "Corsica", "aliases": ["Corse"], "lat": 42.1, "lon": 9.1, "clues": ["Mediterranean Sea", "About 8,700 km²", "About 350,000 people", "French and Corsican", "Birthplace of Napoleon Bonaparte", "France"], "link": "https://en.wikipedia.org/wiki/Corsica"}, {"name": "Mallorca", "aliases": ["Majorca"], "lat": 39.6, "lon": 2.9, "clues": ["Mediterranean Sea", "About 3,600 km²", "Close to a million people", "Catalan and Spanish", "The largest of the Balearic Islands", "Spain"], "link": "https://en.wikipedia.org/wiki/Mallorca"}, {"name": "Tenerife", "aliases": [], "lat": 28.3, "lon": -16.6, "clues": ["Atlantic Ocean, off north-west Africa", "About 2,000 km²", "Close to a million people", "Spanish", "Mount Teide, the highest peak in its country", "Spain: the Canary Islands, an EU outermost region"], "link": "https://en.wikipedia.org/wiki/Tenerife"}, {"name": "Madeira", "aliases": [], "lat": 32.75, "lon": -16.95, "clues": ["Atlantic Ocean, off north-west Africa", "About 740 km²", "About 250,000 people", "Portuguese", "A famous fortified wine, and the birthplace of Cristiano Ronaldo", "Portugal: an autonomous region and EU outermost region"], "link": "https://en.wikipedia.org/wiki/Madeira_Island"}, {"name": "São Miguel", "aliases": ["Sao Miguel", "São Miguel Island"], "lat": 37.78, "lon": -25.5, "clues": ["Mid-Atlantic Ocean", "About 745 km²", "About 135,000 people", "Portuguese", "Volcanic crater lakes and Europe's oldest tea plantations", "Portugal: the largest island of the Azores"], "link": "https://en.wikipedia.org/wiki/S%C3%A3o_Miguel_Island"}, {"name": "Iceland", "aliases": ["Ísland"], "lat": 64.9, "lon": -18.6, "clues": ["North Atlantic Ocean, just south of the Arctic Circle", "About 103,000 km²", "About 390,000 people", "Icelandic", "The Althing, one of the world's oldest parliaments, founded in 930", "Iceland (an independent country)"], "link": "https://en.wikipedia.org/wiki/Iceland"}, {"name": "Gotland", "aliases": [], "lat": 57.5, "lon": 18.5, "clues": ["Baltic Sea", "About 3,000 km²", "About 60,000 people", "Swedish", "Visby, a walled medieval trading town", "Sweden"], "link": "https://en.wikipedia.org/wiki/Gotland"}, {"name": "Isle of Man", "aliases": ["Mann", "Ellan Vannin"], "lat": 54.23, "lon": -4.55, "clues": ["Irish Sea", "About 570 km²", "About 84,000 people", "English and Manx", "Tynwald, an ancient parliament, and the TT motorbike races", "A self-governing British Crown Dependency"], "link": "https://en.wikipedia.org/wiki/Isle_of_Man"}, {"name": "Isle of Skye", "aliases": ["Skye", "An t-Eilean Sgitheanach"], "lat": 57.3, "lon": -6.2, "clues": ["Atlantic Ocean, in the Inner Hebrides", "About 1,650 km²", "About 10,000 people", "English and Scottish Gaelic", "The jagged Cuillin mountains", "Scotland, United Kingdom"], "link": "https://en.wikipedia.org/wiki/Isle_of_Skye"}, {"name": "Greenland", "aliases": ["Kalaallit Nunaat"], "lat": 72.0, "lon": -40.0, "clues": ["Between the Arctic and North Atlantic Oceans", "About 2.2 million km², the world's largest island", "About 57,000 people", "Greenlandic", "An ice sheet covering about four-fifths of the land", "An autonomous territory within the Kingdom of Denmark"], "link": "https://en.wikipedia.org/wiki/Greenland"}, {"name": "Barbados", "aliases": [], "lat": 13.19, "lon": -59.54, "clues": ["Atlantic Ocean, at the eastern edge of the Caribbean", "About 430 km²", "About 280,000 people", "English and Bajan", "Became a republic in 2021; its prime minister is a leading voice on climate finance", "Barbados (an independent country)"], "link": "https://en.wikipedia.org/wiki/Barbados"}, {"name": "Jamaica", "aliases": [], "lat": 18.1, "lon": -77.3, "clues": ["Caribbean Sea", "About 11,000 km²", "About 2.8 million people", "English and Jamaican Patois", "The birthplace of reggae", "Jamaica (an independent country)"], "link": "https://en.wikipedia.org/wiki/Jamaica"}, {"name": "Trinidad", "aliases": [], "lat": 10.45, "lon": -61.25, "clues": ["Caribbean Sea, just off South America", "About 4,800 km²", "About 1.3 million people", "English", "The steelpan, and the Pitch Lake, a natural asphalt lake", "Trinidad and Tobago"], "link": "https://en.wikipedia.org/wiki/Trinidad"}, {"name": "Cuba", "aliases": [], "lat": 21.5, "lon": -79.0, "clues": ["Caribbean Sea", "About 105,000 km², the largest in its sea", "About 10 million people", "Spanish", "Classic 1950s cars on the streets of its capital", "Cuba (an independent country)"], "link": "https://en.wikipedia.org/wiki/Cuba"}, {"name": "Puerto Rico", "aliases": [], "lat": 18.2, "lon": -66.5, "clues": ["Caribbean Sea and Atlantic Ocean", "About 9,100 km²", "About 3.2 million people", "Spanish and English", "El Yunque, a tropical rainforest", "A territory of the United States"], "link": "https://en.wikipedia.org/wiki/Puerto_Rico"}, {"name": "Dominica", "aliases": [], "lat": 15.41, "lon": -61.37, "clues": ["Caribbean Sea", "About 750 km²", "About 72,000 people", "English and Kwéyòl", "The Boiling Lake, and the Kalinago Territory", "Dominica (an independent country)"], "link": "https://en.wikipedia.org/wiki/Dominica"}, {"name": "Martinique", "aliases": ["Matinik"], "lat": 14.65, "lon": -61.0, "clues": ["Caribbean Sea", "About 1,130 km²", "About 350,000 people", "French and Creole", "Mount Pelée, whose 1902 eruption destroyed the town of Saint-Pierre", "France: an overseas region and part of the EU"], "link": "https://en.wikipedia.org/wiki/Martinique"}, {"name": "Mauritius", "aliases": ["Maurice"], "lat": -20.3, "lon": 57.55, "clues": ["Indian Ocean", "About 1,860 km²", "About 1.2 million people", "Mauritian Creole, English and French", "The dodo, a bird that lived only here", "Mauritius (an independent country)"], "link": "https://en.wikipedia.org/wiki/Mauritius_(island)"}, {"name": "Réunion", "aliases": ["Reunion", "La Réunion"], "lat": -21.1, "lon": 55.5, "clues": ["Indian Ocean", "About 2,500 km²", "About 880,000 people", "French and Réunion Creole", "Piton de la Fournaise, a very active volcano", "France: an overseas region and part of the EU"], "link": "https://en.wikipedia.org/wiki/R%C3%A9union"}, {"name": "Madagascar", "aliases": [], "lat": -19.0, "lon": 46.7, "clues": ["Indian Ocean, off south-east Africa", "About 590,000 km², among the world's five largest islands", "About 30 million people", "Malagasy and French", "Lemurs, and wildlife found nowhere else on Earth", "Madagascar (an independent country)"], "link": "https://en.wikipedia.org/wiki/Madagascar"}, {"name": "Zanzibar", "aliases": ["Unguja"], "lat": -6.13, "lon": 39.3, "clues": ["Indian Ocean, off East Africa", "About 1,700 km²", "More than a million people", "Swahili", "Cloves and spices, and the old Stone Town", "Tanzania (a semi-autonomous region)"], "link": "https://en.wikipedia.org/wiki/Unguja"}, {"name": "Sri Lanka", "aliases": ["Lanka"], "lat": 7.9, "lon": 80.7, "clues": ["Indian Ocean, off South Asia", "About 65,600 km²", "About 22 million people", "Sinhala and Tamil", "Tea plantations, and the rock fortress of Sigiriya", "Sri Lanka (an independent country)"], "link": "https://en.wikipedia.org/wiki/Sri_Lanka"}, {"name": "Socotra", "aliases": ["Soqotra"], "lat": 12.5, "lon": 53.9, "clues": ["Arabian Sea, near the Horn of Africa", "About 3,800 km²", "About 60,000 people", "Soqotri and Arabic", "Umbrella-shaped dragon's blood trees", "Yemen"], "link": "https://en.wikipedia.org/wiki/Socotra"}, {"name": "Bali", "aliases": [], "lat": -8.4, "lon": 115.2, "clues": ["Indian Ocean and Bali Sea", "About 5,800 km²", "About 4.3 million people", "Indonesian and Balinese", "A mostly Hindu island with terraced rice fields", "Indonesia"], "link": "https://en.wikipedia.org/wiki/Bali"}, {"name": "Singapore", "aliases": ["Pulau Ujong"], "lat": 1.35, "lon": 103.8, "clues": ["Strait of Malacca, at the tip of the Malay Peninsula", "About 730 km²", "About 6 million people", "English, Malay, Mandarin and Tamil", "A city-state with one of the world's busiest ports", "Singapore (an independent country)"], "link": "https://en.wikipedia.org/wiki/Singapore"}, {"name": "Honshu", "aliases": ["Honshū"], "lat": 36.0, "lon": 138.0, "clues": ["Pacific Ocean and Sea of Japan", "About 228,000 km²", "About 100 million people", "Japanese", "Mount Fuji", "Japan: its largest island"], "link": "https://en.wikipedia.org/wiki/Honshu"}, {"name": "Tasmania", "aliases": ["lutruwita"], "lat": -42.0, "lon": 146.6, "clues": ["Southern Ocean and Tasman Sea", "About 68,000 km²", "About 570,000 people", "English", "The Tasmanian devil", "Australia (a state)"], "link": "https://en.wikipedia.org/wiki/Tasmania"}, {"name": "Viti Levu", "aliases": [], "lat": -17.8, "lon": 178.0, "clues": ["South Pacific Ocean", "About 10,400 km²", "About 600,000 people", "Fijian, English and Fiji Hindi", "Home to the capital, Suva. Its country presided over COP23", "Fiji: its largest island"], "link": "https://en.wikipedia.org/wiki/Viti_Levu"}, {"name": "Tongatapu", "aliases": [], "lat": -21.15, "lon": -175.2, "clues": ["South Pacific Ocean", "About 260 km²", "About 75,000 people", "Tongan and English", "Capital island of the Pacific's only remaining kingdom", "Tonga"], "link": "https://en.wikipedia.org/wiki/Tongatapu"}, {"name": "Upolu", "aliases": [], "lat": -13.9, "lon": -171.75, "clues": ["South Pacific Ocean", "About 1,100 km²", "About 140,000 people", "Samoan and English", "Home to the capital, Apia, and the To Sua ocean trench", "Samoa"], "link": "https://en.wikipedia.org/wiki/Upolu"}, {"name": "Funafuti", "aliases": [], "lat": -8.52, "lon": 179.2, "clues": ["Central Pacific Ocean", "A ring-shaped atoll with under 3 km² of land", "About 7,000 people", "Tuvaluan and English", "Its minister gave a COP26 speech standing knee-deep in the sea", "Tuvalu: its capital atoll"], "link": "https://en.wikipedia.org/wiki/Funafuti"}, {"name": "Tarawa", "aliases": ["South Tarawa"], "lat": 1.4, "lon": 173.0, "clues": ["Central Pacific Ocean, near the equator", "An atoll with about 30 km² of land", "About 60,000 people in its southern part", "Gilbertese and English", "A fierce Second World War battle in 1943", "Kiribati: its capital atoll"], "link": "https://en.wikipedia.org/wiki/Tarawa"}, {"name": "Majuro", "aliases": [], "lat": 7.1, "lon": 171.4, "clues": ["North Pacific Ocean", "An atoll with about 10 km² of land", "About 25,000 people", "Marshallese and English", "A long, narrow strip of land, in places only a few metres above the sea", "The Marshall Islands: its capital atoll"], "link": "https://en.wikipedia.org/wiki/Majuro"}, {"name": "Rapa Nui", "aliases": ["Easter Island", "Isla de Pascua"], "lat": -27.12, "lon": -109.35, "clues": ["South-east Pacific Ocean, one of the world's most remote inhabited islands", "About 164 km²", "About 8,000 people", "Spanish and Rapa Nui", "The moai, giant stone statues", "Chile"], "link": "https://en.wikipedia.org/wiki/Easter_Island"}, {"name": "Hawaiʻi Island", "aliases": ["Hawaii", "Hawai'i", "Big Island", "Hawaii Island"], "lat": 19.6, "lon": -155.5, "clues": ["North Pacific Ocean", "About 10,400 km²", "About 200,000 people", "English and Hawaiian", "Mauna Kea and the active volcano Kīlauea", "United States: the largest island of Hawaiʻi state"], "link": "https://en.wikipedia.org/wiki/Hawaii_(island)"}, {"name": "Newfoundland", "aliases": ["Ktaqmkuk"], "lat": 48.9, "lon": -56.0, "clues": ["North Atlantic Ocean", "About 108,000 km²", "About 480,000 people", "English", "L'Anse aux Meadows, a thousand-year-old Viking settlement", "Canada"], "link": "https://en.wikipedia.org/wiki/Newfoundland_(island)"}, {"name": "Prince Edward Island", "aliases": ["PEI", "Epekwitk"], "lat": 46.4, "lon": -63.2, "clues": ["Gulf of St. Lawrence, Atlantic Ocean", "About 5,700 km²", "About 170,000 people", "English and French", "Anne of Green Gables, and the 13 km Confederation Bridge", "Canada (a province)"], "link": "https://en.wikipedia.org/wiki/Prince_Edward_Island"}, {"name": "Saint Helena", "aliases": ["St Helena", "St. Helena"], "lat": -15.95, "lon": -5.7, "clues": ["South Atlantic Ocean, far from any continent", "About 120 km²", "About 4,400 people", "English", "Where Napoleon was exiled and died", "A British Overseas Territory"], "link": "https://en.wikipedia.org/wiki/Saint_Helena"}, {"name": "Spitsbergen", "aliases": ["Svalbard"], "lat": 78.6, "lon": 16.0, "clues": ["Arctic Ocean", "About 38,000 km²", "About 2,500 people", "Norwegian", "The Global Seed Vault, and Longyearbyen, one of the world's northernmost towns", "Norway: the Svalbard archipelago"], "link": "https://en.wikipedia.org/wiki/Spitsbergen"}, {"name": "Lesbos", "aliases": ["Lesvos", "Λέσβος"], "lat": 39.2, "lon": 26.3, "clues": ["Aegean Sea, close to the Turkish coast", "About 1,600 km²", "About 85,000 people", "Greek", "A petrified forest, and the poet Sappho", "Greece"], "link": "https://en.wikipedia.org/wiki/Lesbos"}, {"name": "Bornholm", "aliases": [], "lat": 55.1, "lon": 14.9, "clues": ["Baltic Sea", "About 590 km²", "About 39,000 people", "Danish", "Round medieval churches, and the nickname 'the sunshine island'", "Denmark"], "link": "https://en.wikipedia.org/wiki/Bornholm"}];
+const GZ_LABELS=["Waters","Size","People","Languages","Known for","Part of"];
+const GZ_DIRS={N:["north",0],NE:["north-east",45],E:["east",90],SE:["south-east",135],S:["south",180],SW:["south-west",225],W:["west",270],NW:["north-west",315]};
+let GZ={key:"",state:null,names:[],mine:null,board:[],err:"",busy:false};
+const gzToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Dublin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const gzNorm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[ʻ'’]/g,"").toLowerCase().trim();
+const gzCanon=s=>GZ.names.find(n=>gzNorm(n)===gzNorm(s))||(ISLANDS.find(i=>(i.aliases||[]).some(a=>gzNorm(a)===gzNorm(s)))||{}).name||"";
+function gzScore(ans,list){
+ const r=Math.PI/180;
+ return list.map(name=>{const g=ISLANDS.find(i=>i.name===name);
+  const dl=(ans.lat-g.lat)*r,dn=(ans.lon-g.lon)*r,a=Math.sin(dl/2)**2+Math.cos(g.lat*r)*Math.cos(ans.lat*r)*Math.sin(dn/2)**2;
+  const km=2*6371*Math.asin(Math.min(1,Math.sqrt(a)));
+  let b=Math.atan2(Math.sin(dn)*Math.cos(ans.lat*r),Math.cos(g.lat*r)*Math.sin(ans.lat*r)-Math.sin(g.lat*r)*Math.cos(ans.lat*r)*Math.cos(dn))/r;b=(b+360)%360;
+  const ok=g.name===ans.name;
+  return {name,correct:ok,km:Math.round(km),dir:ok?"":["N","NE","E","SE","S","SW","W","NW"][Math.floor(((b+22.5)%360)/45)],pct:Math.max(0,Math.round(100*(1-km/20015)))}});
+}
+function gzDemo(newName){
+ const day=gzToday();let st=store.get("iyn-gz-demo",{});if(st.day!==day)st={day,g:[]};
+ let h=0;for(const c of day)h=(h*31+c.charCodeAt(0))>>>0;
+ const ans=ISLANDS[h%ISLANDS.length];
+ let res=gzScore(ans,st.g),solved=res.some(x=>x.correct),fin=solved||st.g.length>=6;
+ if(newName){
+  if(fin)throw new Error("You have already finished today's game.");
+  const n=gzCanon(newName);if(!n)throw new Error("That island isn't in the game. Pick one from the list.");
+  if(st.g.includes(n))throw new Error(`You've already guessed ${n}.`);
+  st.g.push(n);store.set("iyn-gz-demo",st);
+  res=gzScore(ans,st.g);solved=res.some(x=>x.correct);fin=solved||st.g.length>=6;
+  if(fin&&C.me){const hst=store.get("iyn-gz-hist",{});hst[day]={solved,n:st.g.length};store.set("iyn-gz-hist",hst)}
+ }
+ const k=st.g.length;
+ return {ready:true,day,number:Math.round((Date.parse(day)-Date.parse("2026-12-16"))/864e5),clues:fin?ans.clues:ans.clues.slice(0,Math.min(k+1,6)),guesses:res,solved,finished:fin,max:6,saved:!!C.me,answer:fin?ans.name:null,link:fin?ans.link:null};
+}
+function gzStreaks(rows){
+ const won=new Set(rows.filter(r=>r.solved).map(r=>r.day));const t=gzToday(),dd=(s,n)=>new Date(Date.parse(s)+n*864e5).toISOString().slice(0,10);
+ let cur=0,d=won.has(t)?t:dd(t,-1);while(won.has(d)){cur++;d=dd(d,-1)}
+ let best=0,run=0,prev=null;[...won].sort().forEach(x=>{run=prev&&dd(prev,1)===x?run+1:1;best=Math.max(best,run);prev=x});
+ const fin=rows.filter(r=>r.finished);const dist=[1,2,3,4,5,6].map(n=>rows.filter(r=>r.solved&&(r.guesses||[]).length===n).length);
+ return {played:fin.length,win:fin.length?Math.round(100*won.size/fin.length):0,cur,best,dist};
+}
+async function gzLoad(force){
+ const key=(C.me?C.me.id:"guest")+gzToday();
+ if(!force&&GZ.key===key)return;GZ.key=key;GZ.err="";
+ try{const [names,state,mine,board]=await Promise.all([B.guesserNames(),B.guesser(null),B.guesserMine(),B.guesserBoard()]);Object.assign(GZ,{names,state,mine,board})}
+ catch(e){GZ.state={error:friendly(e)}}
+ if((location.hash||"").startsWith("#play"))rerender();
+}
+const gzKm=n=>n>=1000?`${(n/1000).toFixed(n>=10000?0:1)}k km`:`${n} km`;
+const gzSq=g=>g.correct?"🟩":g.pct>=95?"🟨":g.pct>=80?"🟧":"🟥";
+function gzRow(g){
+ if(g.correct)return `<li class="gz-g ok"><span class="gn">${esc(g.name)}</span><span class="gk">You found it</span><span class="gd" aria-hidden="true">🏝️</span></li>`;
+ const d=GZ_DIRS[g.dir]||["",0];
+ return `<li class="gz-g"><span class="gn">${esc(g.name)}</span><span class="gk">${gzKm(g.km)}</span><span class="gd" role="img" aria-label="Today's island is to the ${d[0]}"><svg viewBox="0 0 24 24" style="transform:rotate(${d[1]}deg)" aria-hidden="true"><path d="M12 3l6 9h-4v9h-4v-9H6z" fill="currentColor"/></svg></span><span class="gp" style="--p:${g.pct}%"><b>${g.pct}%</b></span></li>`;
+}
+function gzNext(){const now=new Date(),parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Dublin",hour:"2-digit",minute:"2-digit",hour12:false}).format(now).split(":").map(Number);const left=24*60-(parts[0]*60+parts[1]);return `${Math.floor(left/60)}h ${left%60}m`}
+function gzShareText(s){return `Island Guesser #${s.number} ${s.solved?s.guesses.length:"X"}/6\n${s.guesses.map(gzSq).join("")}\n${location.href.split("#")[0]}#play`}
+function gzTeaser(){
+ const s=GZ.state&&GZ.state.ready&&GZ.key.endsWith(gzToday())?GZ.state:null;
+ const line=s&&s.finished?(s.solved?`You found today's island in ${s.guesses.length}. Come back tomorrow.`:`Today's island was ${esc(s.answer)}. A new one at midnight.`):"Six guesses, six clues, one island. A new one every day.";
+ return `<a class="card gz-teaser" href="#play"><div class="gz-ic">${IC.game}</div><div><span class="kick">Daily game</span><h3>Island Guesser</h3><p class="mute">${line}</p></div><span class="btn sun sm">${s&&s.finished?"See result":"Play"}</span></a>`;
+}
+function vPlay(){
+ const head=`<div class="ph"><div><span class="kick">Daily game</span><h1 style="margin-top:6px">Island Guesser</h1><p>Guess today's island in six tries. Each wrong guess unlocks a new clue and shows how far away you are, and in which direction. A new island every day at midnight, Irish time.</p></div></div>`;
+ gzLoad();
+ const s=GZ.state;
+ if(!s)return head+`<p class="empty">Loading today's island…</p>`;
+ if(s.error)return head+`<p class="empty">${esc(s.error)} <button class="btn sm" data-gzretry="1">Try again</button></p>`;
+ if(!s.ready)return head+`<p class="empty">The game isn't set up yet. Check back soon.</p>`;
+ const clues=GZ_LABELS.map((l,i)=>s.clues[i]!=null?`<li class="on"><span>${l}</span>${esc(s.clues[i])}</li>`:`<li class="off"><span>${l}</span>Unlocks after guess ${i}</li>`).join("");
+ const left=6-s.guesses.length;
+ const form=s.finished?"":`<form id="gzf" class="gz-form" autocomplete="off"><label class="sr" for="gz-in">Your guess</label><input id="gz-in" list="gz-names" placeholder="Type an island…" enterkeyhint="go" autocapitalize="words" spellcheck="false" required><datalist id="gz-names">${GZ.names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><button class="btn pri" type="submit"${GZ.busy?" disabled":""}>Guess</button></form><p class="err" id="gz-err" role="alert">${esc(GZ.err)}</p><p class="mute" style="font-size:.86rem">${left} guess${left===1?"":"es"} left. Islands in the game: ${GZ.names.length}.</p>`;
+ const result=!s.finished?"":`<div class="card gz-result ${s.solved?"win":""}"><h2>${s.solved?`You found it in ${s.guesses.length}!`:"Not this time."}</h2><p>${s.solved?"Today's island was":"It was"} <b>${esc(s.answer)}</b>. ${s.link?`<a href="${esc(s.link)}" target="_blank" rel="noopener">Learn more about ${esc(s.answer)}</a>`:""}</p>
+  <p class="gz-grid" aria-label="Your result">${s.guesses.map(gzSq).join("")}</p>
+  <div class="acts" style="margin-top:12px"><button class="btn sun" data-gzshare="1">Share result</button><span class="mute">Next island in ${gzNext()}</span></div></div>`;
+ let side="";
+ if(C.me&&GZ.mine){const st=gzStreaks(GZ.mine),mx=Math.max(1,...st.dist);
+  side+=`<div class="card"><h3 style="font-size:1.08rem">Your stats</h3><div class="gz-stats"><div><b>${st.played}</b><span>played</span></div><div><b>${st.win}%</b><span>won</span></div><div><b>${st.cur}</b><span>current streak</span></div><div><b>${st.best}</b><span>best streak</span></div></div>
+  <div class="gz-dist">${st.dist.map((n,i)=>`<div><span>${i+1}</span><i style="width:${Math.max(6,100*n/mx)}%">${n}</i></div>`).join("")}</div></div>`;
+  side+=`<div class="card" style="margin-top:16px"><h3 style="font-size:1.08rem">Leaderboard</h3><p class="mute" style="font-size:.86rem">Current streaks. Only members who appear in the members list are shown, by first name and island.</p>${GZ.board.length?`<ol class="gz-board">${GZ.board.map(r=>`<li${r.me?' class="me"':""}><span>${esc(r.name)}<small>${esc(r.island)}</small></span><b>${r.streak} 🔥</b></li>`).join("")}</ol>`:`<p class="empty">No one yet. Be the first!</p>`}${C.me.in_directory?"":`<p class="mute" style="font-size:.84rem">To appear here, <a href="#profile">join the members list</a>.</p>`}</div>`}
+ else side=`<div class="card"><h3 style="font-size:1.08rem">Keep your streak</h3><p class="mute">Members get stats, streaks and a place on the leaderboard. It's free.</p><a class="btn sun" href="#join" style="margin-top:10px">Join the network</a></div>`;
+ return head+demoBanner()+`<div class="gz"><div><div class="card"><div class="gz-top"><span class="tag">#${s.number}</span><span class="mute">${esc(fmtD(s.day))}</span></div><ol class="gz-clues">${clues}</ol></div>
+  <ol class="gz-guesses">${s.guesses.map(gzRow).join("")}${Array.from({length:Math.max(0,6-s.guesses.length)},()=>`<li class="gz-g empty"></li>`).join("")}</ol>${form}${result}</div><aside>${side}</aside></div>`;
+}
+async function gzGuess(raw){
+ const n=gzCanon(raw);GZ.err="";
+ if(!n){GZ.err="That island isn't in the game. Pick one from the list.";rerender();return}
+ if(GZ.state.guesses.some(g=>g.name===n)){GZ.err=`You've already guessed ${n}.`;rerender();return}
+ GZ.busy=true;
+ try{GZ.state=await B.guesser(n);if(GZ.state.finished){[GZ.mine,GZ.board]=await Promise.all([B.guesserMine(),B.guesserBoard()])}}
+ catch(e){GZ.err=friendly(e)}
+ GZ.busy=false;rerender();const i=$("gz-in");if(i&&!GZ.err)i.focus();
+}
+async function gzShare(){
+ const t=gzShareText(GZ.state);
+ if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e&&e.name==="AbortError")return}}
+ try{await navigator.clipboard.writeText(t);toast("Result copied. Paste it anywhere.")}catch(e){openModal(`<h2 id="mt">Your result</h2><textarea readonly rows="4" style="width:100%;margin:10px 0">${esc(t)}</textarea><button class="btn" id="mclose">Close</button>`)}
+}
+
 /* ============ router ============ */
 let keepScroll=false;
 function route(){
@@ -1021,6 +1179,7 @@ function route(){
  else if(b==="community")html=vCommunity(a||null);
  else if(b==="events")html=vEvents();
  else if(b==="news"){html=vNews();cur=""}
+ else if(b==="play")html=vPlay();
  else if(b==="search"){html=vSearch(a);cur=""}
  else if(b==="profile"){html=vProfile();cur=""}
  else html=vNotFound();
@@ -1036,6 +1195,8 @@ document.addEventListener("click",async e=>{
  const g=k=>e.target.closest(`[data-${k}]`);let el;
  if(e.target.closest("#guest")){guest=true;store.set("iyn-guest",true);location.hash="#learn";return}
  if(e.target.id==="mclose"||e.target.id==="modal"){closeModal();return}
+ if(g("gzshare")){gzShare();return}
+ if(g("gzretry")){gzLoad(true);return}
  if(e.target.closest("#searchbtn")){const s=$("searchwrap");s.classList.add("open");$("gq").focus();return}
  if(e.target.id==="forgot"){const em=$("si-e").value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){$("si-err").textContent="Type your email above first, then press this link.";return}const r=await B.resetPassword(em);$("si-err").textContent=r.error||"Check your email for a link to reset your password.";return}
  if(el=g("su")){su.step=+el.dataset.su;$("main").innerHTML=vJoin();return}
@@ -1097,6 +1258,7 @@ document.addEventListener("keydown",e=>{
 const okEmail=s=>/^\S+@\S+\.\S+$/.test(s);
 document.addEventListener("submit",async e=>{
  e.preventDefault();const f=e.target;
+ if(f.id==="gzf"){if(!GZ.busy)gzGuess($("gz-in").value);return}
  if(f.id==="gs"){const q=$("gq").value.trim();$("searchwrap").classList.remove("open");if(q)location.hash="#search-"+encodeURIComponent(q);return}
  if(f.id==="suf"){const d=su.d,err=t=>$("su-err").textContent=t;
   if(su.step===1){d.name=$("su-n").value.trim();d.island=$("su-i").value.trim();d.region=$("su-r").value;d.age_band=$("su-a").value;if(!d.name||!d.island||!d.age_band)return err("Please add your name, island and age.");su.step=2;$("main").innerHTML=vJoin();return}

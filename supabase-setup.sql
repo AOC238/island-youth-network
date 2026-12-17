@@ -497,3 +497,235 @@ create policy "team replaces files" on storage.objects for update to authenticat
   using (bucket_id = 'uploads' and (select public.is_team())) with check (bucket_id = 'uploads' and (select public.is_team()));
 create policy "team deletes files" on storage.objects for delete to authenticated
   using (bucket_id = 'uploads' and (select public.is_team()));
+
+
+-- Island Guesser: a daily game. The database picks each day's island and checks every guess,
+-- so the answer never reaches anyone's phone until they have finished.
+
+create table if not exists public.island_bank (
+  id         bigint generated always as identity primary key,
+  name       text not null unique check (char_length(name) between 1 and 80),
+  aliases    text[] not null default '{}',
+  clues      text[] not null check (array_length(clues, 1) = 6),
+  lat        double precision not null check (lat between -90 and 90),
+  lon        double precision not null check (lon between -180 and 180),
+  link       text check (link is null or link ~ '^https://'),
+  active     boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.guesser_days (
+  day       date primary key,
+  island_id bigint not null references public.island_bank(id) on delete cascade
+);
+create table if not exists public.guesser_plays (
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  day        date not null,
+  guesses    text[] not null default '{}',
+  solved     boolean not null default false,
+  finished   boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+
+alter table public.island_bank   enable row level security;
+alter table public.guesser_days  enable row level security;
+alter table public.guesser_plays enable row level security;
+
+-- Only the team can see or edit the island bank and the schedule (so nobody can look up answers).
+create policy "team reads islands" on public.island_bank for select to authenticated using ((select public.is_team()));
+create policy "team adds islands" on public.island_bank for insert to authenticated with check ((select public.is_team()));
+create policy "team edits islands" on public.island_bank for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+create policy "team deletes islands" on public.island_bank for delete to authenticated using ((select public.is_team()));
+create policy "team reads schedule" on public.guesser_days for select to authenticated using ((select public.is_team()));
+-- Members can read their own results. Results are only written by the game function below.
+create policy "read own plays" on public.guesser_plays for select to authenticated using (user_id = (select auth.uid()));
+
+grant select, insert, update, delete on public.island_bank to authenticated;
+grant select on public.guesser_days, public.guesser_plays to authenticated;
+
+create or replace function public.guesser_date() returns date
+language sql stable set search_path = '' as $$ select (now() at time zone 'Europe/Dublin')::date $$;
+
+-- Picks (once) the island for a day: the one used least recently, at random among ties.
+create or replace function public.guesser_island_for(d date) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare v bigint;
+begin
+  select island_id into v from public.guesser_days where day = d;
+  if v is null then
+    select b.id into v from public.island_bank b where b.active
+     order by (select max(g.day) from public.guesser_days g where g.island_id = b.id) asc nulls first, random()
+     limit 1;
+    if v is null then return null; end if;
+    insert into public.guesser_days (day, island_id) values (d, v) on conflict (day) do nothing;
+    select island_id into v from public.guesser_days where day = d;
+  end if;
+  return v;
+end $$;
+
+create or replace function public.guesser_find(p text) returns bigint
+language sql stable security definer set search_path = '' as $$
+  select id from public.island_bank
+   where lower(name) = lower(btrim(p)) or exists (select 1 from unnest(aliases) a where lower(a) = lower(btrim(p)))
+   order by (lower(name) = lower(btrim(p))) desc limit 1 $$;
+
+-- The game. Signed-in members send one new guess at a time (p_new) and their game is saved.
+-- Visitors send their whole list (p_guesses) and nothing is saved.
+create or replace function public.guesser_today(p_guesses text[] default '{}', p_new text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  d date := public.guesser_date();
+  uid uuid := auth.uid();
+  ans public.island_bank;
+  gb public.island_bank;
+  gid bigint;
+  list text[] := '{}';
+  outg jsonb := '[]';
+  solved boolean := false;
+  fin boolean;
+  km double precision; brg double precision;
+  g text; k int;
+  dirs text[] := array['N','NE','E','SE','S','SW','W','NW'];
+begin
+  select * into ans from public.island_bank where id = public.guesser_island_for(d);
+  if ans.id is null then return jsonb_build_object('ready', false); end if;
+
+  if uid is not null then
+    if not exists (select 1 from public.profiles where id = uid) then raise exception 'No profile'; end if;
+    select coalesce(guesses, '{}') into list from public.guesser_plays where user_id = uid and day = d;
+    list := coalesce(list, '{}');
+    if p_new is not null then
+      if exists (select 1 from public.guesser_plays where user_id = uid and day = d and finished) then
+        raise exception 'You have already finished today''s game.';
+      end if;
+      gid := public.guesser_find(p_new);
+      if gid is null then raise exception 'That island isn''t in the game. Pick one from the list.'; end if;
+      select name into g from public.island_bank where id = gid;
+      if g = any(list) then raise exception 'You''ve already guessed %.', g; end if;
+      list := list || g;
+    end if;
+  else
+    foreach g in array coalesce(p_guesses, '{}') loop
+      exit when coalesce(array_length(list, 1), 0) >= 6;
+      gid := public.guesser_find(g);
+      continue when gid is null;
+      select name into g from public.island_bank where id = gid;
+      continue when g = any(list);
+      list := list || g;
+      exit when gid = ans.id;
+    end loop;
+  end if;
+
+  foreach g in array list loop
+    select * into gb from public.island_bank where name = g;
+    km := 2 * 6371 * asin(least(1, sqrt(power(sind((ans.lat - gb.lat) / 2), 2)
+          + cosd(gb.lat) * cosd(ans.lat) * power(sind((ans.lon - gb.lon) / 2), 2))));
+    brg := atan2d(sind(ans.lon - gb.lon) * cosd(ans.lat),
+                  cosd(gb.lat) * sind(ans.lat) - sind(gb.lat) * cosd(ans.lat) * cosd(ans.lon - gb.lon));
+    brg := mod((brg + 360)::numeric, 360)::double precision;
+    if gb.id = ans.id then solved := true; end if;
+    outg := outg || jsonb_build_object('name', gb.name, 'correct', gb.id = ans.id, 'km', round(km::numeric),
+      'dir', case when gb.id = ans.id then '' else dirs[(floor(mod((brg + 22.5)::numeric, 360) / 45))::int + 1] end,
+      'pct', greatest(0, round(100 * (1 - km / 20015)::numeric)));
+  end loop;
+
+  k := coalesce(array_length(list, 1), 0);
+  fin := solved or k >= 6;
+  if uid is not null and p_new is not null then
+    insert into public.guesser_plays (user_id, day, guesses, solved, finished, updated_at)
+    values (uid, d, list, solved, fin, now())
+    on conflict (user_id, day) do update set guesses = excluded.guesses, solved = excluded.solved, finished = excluded.finished, updated_at = now();
+  end if;
+
+  return jsonb_build_object('ready', true, 'day', d, 'number', (d - date '2026-12-16'),
+    'clues', to_jsonb(case when fin then ans.clues else ans.clues[1:least(k + 1, 6)] end),
+    'guesses', outg, 'solved', solved, 'finished', fin, 'max', 6, 'saved', uid is not null,
+    'answer', case when fin then ans.name end, 'link', case when fin then ans.link end);
+end $$;
+
+-- Names for the guess box (no answers or clues).
+create or replace function public.guesser_names() returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(name order by name), '{}') from public.island_bank where active $$;
+
+-- Top 10 by current streak. Only members who chose to appear in the members list, plus yourself.
+-- Shows first name and island only.
+create or replace function public.guesser_leaderboard()
+returns table (name text, island text, streak int, solved int, avg_guesses numeric, me boolean)
+language sql stable security definer set search_path = '' as $$
+  with s as (
+    select user_id, day, day - (row_number() over (partition by user_id order by day))::int as grp
+      from public.guesser_plays where solved),
+  runs as (select user_id, max(day) as last_day, count(*)::int as len from s group by user_id, grp),
+  cur as (select user_id, max(len) filter (where last_day >= public.guesser_date() - 1) as streak from runs group by user_id),
+  tot as (select user_id, count(*) filter (where solved)::int as solved_n,
+                 avg(array_length(guesses, 1)) filter (where solved) as avg_g
+            from public.guesser_plays group by user_id)
+  select split_part(p.name, ' ', 1), p.island, coalesce(c.streak, 0), t.solved_n, round(t.avg_g, 1), p.id = auth.uid()
+    from tot t join public.profiles p on p.id = t.user_id left join cur c on c.user_id = t.user_id
+   where t.solved_n > 0 and (p.in_directory or p.id = auth.uid())
+   order by 3 desc, 4 desc, 5 asc nulls last limit 10 $$;
+
+revoke execute on function public.guesser_island_for(date) from public, anon, authenticated;
+revoke execute on function public.guesser_find(text) from public, anon, authenticated;
+revoke execute on function public.guesser_leaderboard() from public, anon;
+grant execute on function public.guesser_today(text[], text) to anon, authenticated;
+grant execute on function public.guesser_names() to anon, authenticated;
+grant execute on function public.guesser_leaderboard() to authenticated;
+grant execute on function public.guesser_date() to anon, authenticated;
+
+
+-- Island Guesser: starting islands
+insert into public.island_bank (name, aliases, clues, lat, lon, link) values
+('Inis Mór',array['Inishmore','Inis Mor','Árainn']::text[],array['Atlantic Ocean, off Europe''s west coast','About 31 km²','About 800 people','Irish and English','Dún Aonghasa, a prehistoric stone fort on the edge of sheer cliffs','Ireland: the largest of the Aran Islands, County Galway']::text[],53.12,-9.72,'https://en.wikipedia.org/wiki/Inis_M%C3%B3r'),
+('Clare Island',array['Oileán Chliara']::text[],array['Atlantic Ocean, at the mouth of a bay in western Europe','About 16 km²','Fewer than 200 people','English','A tower house linked to the ''pirate queen'' Gráinne Mhaol (Grace O''Malley)','Ireland: Clew Bay, County Mayo']::text[],53.8,-9.99,'https://en.wikipedia.org/wiki/Clare_Island'),
+('Achill Island',array['Achill','Acaill']::text[],array['Atlantic Ocean, off Europe''s west coast','About 148 km²','About 2,500 people','English and Irish','The largest island off its country''s coast, joined to the mainland by a bridge','Ireland: County Mayo']::text[],53.96,-10.0,'https://en.wikipedia.org/wiki/Achill_Island'),
+('Tory Island',array['Toraigh','Tory']::text[],array['Atlantic Ocean, off the north-west of Europe','About 3 km²','Fewer than 150 people','Irish and English','Islanders choose a ''king'' who welcomes visitors off the ferry','Ireland: County Donegal']::text[],55.27,-8.23,'https://en.wikipedia.org/wiki/Tory_Island'),
+('Cape Clear Island',array['Cape Clear','Oileán Chléire','Clear Island']::text[],array['Atlantic Ocean, off south-west Europe''s edge','About 6.5 km²','About 100 people','Irish and English','The southernmost inhabited island of its country, with a bird observatory','Ireland: County Cork']::text[],51.43,-9.5,'https://en.wikipedia.org/wiki/Cape_Clear_Island'),
+('Sardinia',array['Sardegna']::text[],array['Mediterranean Sea','About 24,000 km²','About 1.6 million people','Italian and Sardinian','Thousands of nuraghe, Bronze Age stone towers','Italy (an autonomous region)']::text[],40.1,9.0,'https://en.wikipedia.org/wiki/Sardinia'),
+('Sicily',array['Sicilia']::text[],array['Mediterranean Sea','About 25,700 km², the largest in its sea','About 4.8 million people','Italian and Sicilian','Mount Etna, one of the world''s most active volcanoes','Italy (an autonomous region)']::text[],37.6,14.0,'https://en.wikipedia.org/wiki/Sicily'),
+('Crete',array['Kriti','Κρήτη']::text[],array['Mediterranean Sea','About 8,300 km²','About 620,000 people','Greek','The Bronze Age palace of Knossos','Greece']::text[],35.2,24.9,'https://en.wikipedia.org/wiki/Crete'),
+('Malta',array['Malta island']::text[],array['Mediterranean Sea','About 250 km²','About half a million people','Maltese and English','The main island of the smallest country in the European Union','Malta']::text[],35.9,14.4,'https://en.wikipedia.org/wiki/Malta_(island)'),
+('Cyprus',array['Kıbrıs','Κύπρος']::text[],array['Eastern Mediterranean Sea','About 9,250 km²','About 1.3 million people','Greek and Turkish','An island divided by a UN buffer zone since 1974','The Republic of Cyprus, an EU member state']::text[],35.0,33.2,'https://en.wikipedia.org/wiki/Cyprus'),
+('Corsica',array['Corse']::text[],array['Mediterranean Sea','About 8,700 km²','About 350,000 people','French and Corsican','Birthplace of Napoleon Bonaparte','France']::text[],42.1,9.1,'https://en.wikipedia.org/wiki/Corsica'),
+('Mallorca',array['Majorca']::text[],array['Mediterranean Sea','About 3,600 km²','Close to a million people','Catalan and Spanish','The largest of the Balearic Islands','Spain']::text[],39.6,2.9,'https://en.wikipedia.org/wiki/Mallorca'),
+('Tenerife',array[]::text[],array['Atlantic Ocean, off north-west Africa','About 2,000 km²','Close to a million people','Spanish','Mount Teide, the highest peak in its country','Spain: the Canary Islands, an EU outermost region']::text[],28.3,-16.6,'https://en.wikipedia.org/wiki/Tenerife'),
+('Madeira',array[]::text[],array['Atlantic Ocean, off north-west Africa','About 740 km²','About 250,000 people','Portuguese','A famous fortified wine, and the birthplace of Cristiano Ronaldo','Portugal: an autonomous region and EU outermost region']::text[],32.75,-16.95,'https://en.wikipedia.org/wiki/Madeira_Island'),
+('São Miguel',array['Sao Miguel','São Miguel Island']::text[],array['Mid-Atlantic Ocean','About 745 km²','About 135,000 people','Portuguese','Volcanic crater lakes and Europe''s oldest tea plantations','Portugal: the largest island of the Azores']::text[],37.78,-25.5,'https://en.wikipedia.org/wiki/S%C3%A3o_Miguel_Island'),
+('Iceland',array['Ísland']::text[],array['North Atlantic Ocean, just south of the Arctic Circle','About 103,000 km²','About 390,000 people','Icelandic','The Althing, one of the world''s oldest parliaments, founded in 930','Iceland (an independent country)']::text[],64.9,-18.6,'https://en.wikipedia.org/wiki/Iceland'),
+('Gotland',array[]::text[],array['Baltic Sea','About 3,000 km²','About 60,000 people','Swedish','Visby, a walled medieval trading town','Sweden']::text[],57.5,18.5,'https://en.wikipedia.org/wiki/Gotland'),
+('Isle of Man',array['Mann','Ellan Vannin']::text[],array['Irish Sea','About 570 km²','About 84,000 people','English and Manx','Tynwald, an ancient parliament, and the TT motorbike races','A self-governing British Crown Dependency']::text[],54.23,-4.55,'https://en.wikipedia.org/wiki/Isle_of_Man'),
+('Isle of Skye',array['Skye','An t-Eilean Sgitheanach']::text[],array['Atlantic Ocean, in the Inner Hebrides','About 1,650 km²','About 10,000 people','English and Scottish Gaelic','The jagged Cuillin mountains','Scotland, United Kingdom']::text[],57.3,-6.2,'https://en.wikipedia.org/wiki/Isle_of_Skye'),
+('Greenland',array['Kalaallit Nunaat']::text[],array['Between the Arctic and North Atlantic Oceans','About 2.2 million km², the world''s largest island','About 57,000 people','Greenlandic','An ice sheet covering about four-fifths of the land','An autonomous territory within the Kingdom of Denmark']::text[],72.0,-40.0,'https://en.wikipedia.org/wiki/Greenland'),
+('Barbados',array[]::text[],array['Atlantic Ocean, at the eastern edge of the Caribbean','About 430 km²','About 280,000 people','English and Bajan','Became a republic in 2021; its prime minister is a leading voice on climate finance','Barbados (an independent country)']::text[],13.19,-59.54,'https://en.wikipedia.org/wiki/Barbados'),
+('Jamaica',array[]::text[],array['Caribbean Sea','About 11,000 km²','About 2.8 million people','English and Jamaican Patois','The birthplace of reggae','Jamaica (an independent country)']::text[],18.1,-77.3,'https://en.wikipedia.org/wiki/Jamaica'),
+('Trinidad',array[]::text[],array['Caribbean Sea, just off South America','About 4,800 km²','About 1.3 million people','English','The steelpan, and the Pitch Lake, a natural asphalt lake','Trinidad and Tobago']::text[],10.45,-61.25,'https://en.wikipedia.org/wiki/Trinidad'),
+('Cuba',array[]::text[],array['Caribbean Sea','About 105,000 km², the largest in its sea','About 10 million people','Spanish','Classic 1950s cars on the streets of its capital','Cuba (an independent country)']::text[],21.5,-79.0,'https://en.wikipedia.org/wiki/Cuba'),
+('Puerto Rico',array[]::text[],array['Caribbean Sea and Atlantic Ocean','About 9,100 km²','About 3.2 million people','Spanish and English','El Yunque, a tropical rainforest','A territory of the United States']::text[],18.2,-66.5,'https://en.wikipedia.org/wiki/Puerto_Rico'),
+('Dominica',array[]::text[],array['Caribbean Sea','About 750 km²','About 72,000 people','English and Kwéyòl','The Boiling Lake, and the Kalinago Territory','Dominica (an independent country)']::text[],15.41,-61.37,'https://en.wikipedia.org/wiki/Dominica'),
+('Martinique',array['Matinik']::text[],array['Caribbean Sea','About 1,130 km²','About 350,000 people','French and Creole','Mount Pelée, whose 1902 eruption destroyed the town of Saint-Pierre','France: an overseas region and part of the EU']::text[],14.65,-61.0,'https://en.wikipedia.org/wiki/Martinique'),
+('Mauritius',array['Maurice']::text[],array['Indian Ocean','About 1,860 km²','About 1.2 million people','Mauritian Creole, English and French','The dodo, a bird that lived only here','Mauritius (an independent country)']::text[],-20.3,57.55,'https://en.wikipedia.org/wiki/Mauritius_(island)'),
+('Réunion',array['Reunion','La Réunion']::text[],array['Indian Ocean','About 2,500 km²','About 880,000 people','French and Réunion Creole','Piton de la Fournaise, a very active volcano','France: an overseas region and part of the EU']::text[],-21.1,55.5,'https://en.wikipedia.org/wiki/R%C3%A9union'),
+('Madagascar',array[]::text[],array['Indian Ocean, off south-east Africa','About 590,000 km², among the world''s five largest islands','About 30 million people','Malagasy and French','Lemurs, and wildlife found nowhere else on Earth','Madagascar (an independent country)']::text[],-19.0,46.7,'https://en.wikipedia.org/wiki/Madagascar'),
+('Zanzibar',array['Unguja']::text[],array['Indian Ocean, off East Africa','About 1,700 km²','More than a million people','Swahili','Cloves and spices, and the old Stone Town','Tanzania (a semi-autonomous region)']::text[],-6.13,39.3,'https://en.wikipedia.org/wiki/Unguja'),
+('Sri Lanka',array['Lanka']::text[],array['Indian Ocean, off South Asia','About 65,600 km²','About 22 million people','Sinhala and Tamil','Tea plantations, and the rock fortress of Sigiriya','Sri Lanka (an independent country)']::text[],7.9,80.7,'https://en.wikipedia.org/wiki/Sri_Lanka'),
+('Socotra',array['Soqotra']::text[],array['Arabian Sea, near the Horn of Africa','About 3,800 km²','About 60,000 people','Soqotri and Arabic','Umbrella-shaped dragon''s blood trees','Yemen']::text[],12.5,53.9,'https://en.wikipedia.org/wiki/Socotra'),
+('Bali',array[]::text[],array['Indian Ocean and Bali Sea','About 5,800 km²','About 4.3 million people','Indonesian and Balinese','A mostly Hindu island with terraced rice fields','Indonesia']::text[],-8.4,115.2,'https://en.wikipedia.org/wiki/Bali'),
+('Singapore',array['Pulau Ujong']::text[],array['Strait of Malacca, at the tip of the Malay Peninsula','About 730 km²','About 6 million people','English, Malay, Mandarin and Tamil','A city-state with one of the world''s busiest ports','Singapore (an independent country)']::text[],1.35,103.8,'https://en.wikipedia.org/wiki/Singapore'),
+('Honshu',array['Honshū']::text[],array['Pacific Ocean and Sea of Japan','About 228,000 km²','About 100 million people','Japanese','Mount Fuji','Japan: its largest island']::text[],36.0,138.0,'https://en.wikipedia.org/wiki/Honshu'),
+('Tasmania',array['lutruwita']::text[],array['Southern Ocean and Tasman Sea','About 68,000 km²','About 570,000 people','English','The Tasmanian devil','Australia (a state)']::text[],-42.0,146.6,'https://en.wikipedia.org/wiki/Tasmania'),
+('Viti Levu',array[]::text[],array['South Pacific Ocean','About 10,400 km²','About 600,000 people','Fijian, English and Fiji Hindi','Home to the capital, Suva. Its country presided over COP23','Fiji: its largest island']::text[],-17.8,178.0,'https://en.wikipedia.org/wiki/Viti_Levu'),
+('Tongatapu',array[]::text[],array['South Pacific Ocean','About 260 km²','About 75,000 people','Tongan and English','Capital island of the Pacific''s only remaining kingdom','Tonga']::text[],-21.15,-175.2,'https://en.wikipedia.org/wiki/Tongatapu'),
+('Upolu',array[]::text[],array['South Pacific Ocean','About 1,100 km²','About 140,000 people','Samoan and English','Home to the capital, Apia, and the To Sua ocean trench','Samoa']::text[],-13.9,-171.75,'https://en.wikipedia.org/wiki/Upolu'),
+('Funafuti',array[]::text[],array['Central Pacific Ocean','A ring-shaped atoll with under 3 km² of land','About 7,000 people','Tuvaluan and English','Its minister gave a COP26 speech standing knee-deep in the sea','Tuvalu: its capital atoll']::text[],-8.52,179.2,'https://en.wikipedia.org/wiki/Funafuti'),
+('Tarawa',array['South Tarawa']::text[],array['Central Pacific Ocean, near the equator','An atoll with about 30 km² of land','About 60,000 people in its southern part','Gilbertese and English','A fierce Second World War battle in 1943','Kiribati: its capital atoll']::text[],1.4,173.0,'https://en.wikipedia.org/wiki/Tarawa'),
+('Majuro',array[]::text[],array['North Pacific Ocean','An atoll with about 10 km² of land','About 25,000 people','Marshallese and English','A long, narrow strip of land, in places only a few metres above the sea','The Marshall Islands: its capital atoll']::text[],7.1,171.4,'https://en.wikipedia.org/wiki/Majuro'),
+('Rapa Nui',array['Easter Island','Isla de Pascua']::text[],array['South-east Pacific Ocean, one of the world''s most remote inhabited islands','About 164 km²','About 8,000 people','Spanish and Rapa Nui','The moai, giant stone statues','Chile']::text[],-27.12,-109.35,'https://en.wikipedia.org/wiki/Easter_Island'),
+('Hawaiʻi Island',array['Hawaii','Hawai''i','Big Island','Hawaii Island']::text[],array['North Pacific Ocean','About 10,400 km²','About 200,000 people','English and Hawaiian','Mauna Kea and the active volcano Kīlauea','United States: the largest island of Hawaiʻi state']::text[],19.6,-155.5,'https://en.wikipedia.org/wiki/Hawaii_(island)'),
+('Newfoundland',array['Ktaqmkuk']::text[],array['North Atlantic Ocean','About 108,000 km²','About 480,000 people','English','L''Anse aux Meadows, a thousand-year-old Viking settlement','Canada']::text[],48.9,-56.0,'https://en.wikipedia.org/wiki/Newfoundland_(island)'),
+('Prince Edward Island',array['PEI','Epekwitk']::text[],array['Gulf of St. Lawrence, Atlantic Ocean','About 5,700 km²','About 170,000 people','English and French','Anne of Green Gables, and the 13 km Confederation Bridge','Canada (a province)']::text[],46.4,-63.2,'https://en.wikipedia.org/wiki/Prince_Edward_Island'),
+('Saint Helena',array['St Helena','St. Helena']::text[],array['South Atlantic Ocean, far from any continent','About 120 km²','About 4,400 people','English','Where Napoleon was exiled and died','A British Overseas Territory']::text[],-15.95,-5.7,'https://en.wikipedia.org/wiki/Saint_Helena'),
+('Spitsbergen',array['Svalbard']::text[],array['Arctic Ocean','About 38,000 km²','About 2,500 people','Norwegian','The Global Seed Vault, and Longyearbyen, one of the world''s northernmost towns','Norway: the Svalbard archipelago']::text[],78.6,16.0,'https://en.wikipedia.org/wiki/Spitsbergen'),
+('Lesbos',array['Lesvos','Λέσβος']::text[],array['Aegean Sea, close to the Turkish coast','About 1,600 km²','About 85,000 people','Greek','A petrified forest, and the poet Sappho','Greece']::text[],39.2,26.3,'https://en.wikipedia.org/wiki/Lesbos'),
+('Bornholm',array[]::text[],array['Baltic Sea','About 590 km²','About 39,000 people','Danish','Round medieval churches, and the nickname ''the sunshine island''','Denmark']::text[],55.1,14.9,'https://en.wikipedia.org/wiki/Bornholm')
+on conflict (name) do nothing;

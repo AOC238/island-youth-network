@@ -163,3 +163,15 @@ Put videos on Vimeo (privacy: only on your site's domain) or unlisted YouTube.
 When do you still need to upload to Netlify? Only if the app's design or
 features change. Always use the existing site's Deploys tab and drag the
 folder in, so the address stays the same.
+
+
+ISLAND GUESSER (daily game)
+---------------------------
+At #play in the app (Island Guesser in the side menu, and a card on the home page).
+A new island every day at midnight, Irish time. The database picks the island and
+checks guesses, so nobody can look up the answer. Members get stats, streaks and
+a leaderboard (first names and islands only, and only members who appear in the
+members list).
+To add or edit islands: content manager > Island Guesser. Each island needs six
+short, factual clues in order (waters, size, people, languages, known for, part of),
+plus latitude and longitude from its Wikipedia page.
