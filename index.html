@@ -328,7 +328,9 @@ a.mini:hover{border-color:var(--teal)}
 /* ---------- profile ---------- */
 .cover{position:relative;height:150px;border-radius:22px;overflow:hidden;background:radial-gradient(120% 160% at 80% 10%,#0a7189,#012e4f 70%)}
 .cover::after{content:"";position:absolute;right:-40px;top:-80px;width:360px;aspect-ratio:1;background:var(--rings) center/contain no-repeat;opacity:.25}
-.phead{display:flex;gap:18px;align-items:flex-end;margin:-48px 0 18px 24px;position:relative;flex-wrap:wrap}
+.phead{display:flex;gap:18px;align-items:flex-start;margin:-48px 0 18px 24px;position:relative;flex-wrap:wrap}
+.phead .pname{padding-top:54px;min-width:0}
+@media(max-width:640px){.phead{margin-left:14px;gap:10px}.phead .pname{padding-top:0;flex-basis:100%}}
 .phead h1{font-size:clamp(1.6rem,3vw,2.1rem);font-weight:800}
 .phead .av.lg{box-shadow:var(--shadow)}
 
@@ -392,6 +394,15 @@ a.mini:hover{border-color:var(--teal)}
 .gz-board li span{flex:1}
 .gz-board small{display:block;color:var(--mute);font-size:.78rem}
 .gz-board li.me{font-weight:700}
+
+img.av{object-fit:cover;background:var(--tint);padding:0}
+.pphoto{display:flex;gap:16px;align-items:center;margin-top:4px}
+.pphoto .av.lg{border:0;box-shadow:none}
+.lbl{font-weight:700;font-size:.9rem}
+
+.gz-how{margin-top:14px;font-size:.9rem;color:var(--ink2)}
+.gz-how summary{cursor:pointer;font-weight:700;color:var(--teal)}
+.gz-how p{margin:8px 0 0}
 
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
@@ -547,7 +558,8 @@ const safeUrl=u=>/^https:\/\//i.test(u||"")?u:"";
 const ini=n=>(n||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
 const AVC=["#0a7189","#034a6c","#127a5a","#7a4fd0","#c2410c","#0e7490","#9d174d","#4d7c0f"];
 const avc=s=>{let h=0;for(const c of String(s||""))h=(h*31+c.charCodeAt(0))>>>0;return AVC[h%AVC.length]};
-const av=(name,cls="",team)=>team?`<span class="av team ${cls}" aria-hidden="true">IYN</span>`:`<span class="av ${cls}" style="background:${avc(name)}" aria-hidden="true">${esc(ini(name))}</span>`;
+const photoOf=uid=>uid&&C.photos&&C.photos[uid];
+const av=(name,cls="",team,uid)=>!team&&photoOf(uid)?`<img class="av ${cls}" src="${esc(photoOf(uid))}" alt="" loading="lazy" decoding="async">`:team?`<span class="av team ${cls}" aria-hidden="true">IYN</span>`:`<span class="av ${cls}" style="background:${avc(name)}" aria-hidden="true">${esc(ini(name))}</span>`;
 const fmtT=s=>new Date(s).toLocaleString("en-IE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 const fmtD=s=>new Date(s+"T12:00:00").toLocaleDateString("en-IE",{day:"numeric",month:"long",year:"numeric"});
 const ago=s=>{const m=Math.round((Date.now()-Date.parse(s))/6e4);if(m<1)return"just now";if(m<60)return m+" min ago";const h=Math.round(m/60);if(h<24)return h+" h ago";const d=Math.round(h/24);return d<14?d+" d ago":fmtT(s)};
@@ -573,7 +585,7 @@ function thumbSVG(t,plain){const g=TOPIC_G[t.topic]||[["#012e4f","#0a7189"],["#0
  return `<svg viewBox="0 0 320 180" role="img" aria-label="${esc(t.title)}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${g[0]}"/><stop offset="1" stop-color="${g[1]}"/></linearGradient></defs><rect width="320" height="180" fill="url(#${id})"/><g transform="translate(170 -40) scale(.52)" opacity=".3" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round">${ringsSVG("#fff",9).replace(/^<svg[^>]*>|<\/svg>$/g,"")}</g>${plain?"":`<text x="18" y="30" fill="#ffb547" font-family="Figtree,sans-serif" font-size="11" font-weight="800" letter-spacing="1.6">${esc((t.topic||"Talk").toUpperCase())}</text><text x="18" y="160" fill="rgba(255,255,255,.85)" font-family="Archivo,sans-serif" font-size="13" font-weight="700">${esc(t.speaker||"")}</text>`}</svg>`}
 
 /* ============ state ============ */
-const C={me:null,channels:[],msgs:{},events:[],counts:{},rsvps:new Set(),opps:[],saved:new Set(),prog:{},reports:[],awaiting:[],members:[],talks:[],teasers:false,rx:{},authView:null,loading:true,error:""};
+const C={photos:{},me:null,channels:[],msgs:{},events:[],counts:{},rsvps:new Set(),opps:[],saved:new Set(),prog:{},reports:[],awaiting:[],members:[],talks:[],teasers:false,rx:{},authView:null,loading:true,error:""};
 let L=store.get("iyn3",{me:null,msgs:[],rsvps:[],saved:[],prog:{},reports:[],opps:[],events:[],removed:[],talks:[],delTalks:[],rx:{}});
 const saveL=()=>store.set("iyn3",L);
 let seen=store.get("iyn-seen",{}),flagged=new Set(store.get("iyn-flagged",[])),guest=store.get("iyn-guest",false),hideCheck=store.get("iyn-hidecheck",false);
@@ -594,11 +606,14 @@ function rxDel(mid,emoji,user){const r=C.rx[mid];if(!r||!r[emoji])return;r[emoji
 
 /* ============ backend: demo (this device) ============ */
 const Demo={
+ async setPhoto(blob){const url=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob)});L.me.avatar_data=url;saveL();C.me=L.me;C.photos={me:url}},
+ async removePhoto(){delete L.me.avatar_data;saveL();C.me=L.me;C.photos={}},
  guesserNames(){return ISLANDS.map(i=>i.name).sort((a,b)=>a.localeCompare(b))},
  async guesser(n){return gzDemo(n)},
  async guesserMine(){if(!C.me)return null;const h=store.get("iyn-gz-hist",{});return Object.entries(h).map(([day,v])=>({day,solved:v.solved,finished:true,guesses:Array(v.n).fill("")}))},
  async guesserBoard(){if(!C.me||!C.me.in_directory)return[];const st=gzStreaks(await this.guesserMine());return st.played?[{name:C.me.name.split(" ")[0],island:C.me.island,streak:st.cur,me:true}]:[]},
  async init(){
+  C.photos=L.me&&L.me.avatar_data?{me:L.me.avatar_data}:{};
   C.channels=DEMO_CHANNELS;C.msgs={};
   [...DEMO_MSGS,...L.msgs].forEach(m=>addMsg({...m,removed:L.removed.includes(m.id)}));
   C.events=[...L.events,...DEMO_EVENTS];C.opps=[...L.opps,...OPPS.map((o,i)=>({id:"o"+i,status:"published",checked_on:"2026-12-11",...o}))];
@@ -643,6 +658,21 @@ const friendly=e=>{const m=(e&&e.message)||String(e||"");
  if(/row-level security/i.test(m))return"You don't have permission to do that.";
  return m||"Something went wrong. Please try again."};
 const Live={
+ async loadPhotos(){
+  if(!C.me){C.photos={};return}
+  const {data,error}=await sb.from("member_photos").select("id,avatar_path");if(error||!data){return}
+  const paths=data.map(r=>r.avatar_path);if(!paths.length){C.photos={};return}
+  const {data:urls}=await sb.storage.from("avatars").createSignedUrls(paths,3600);
+  const byPath={};(urls||[]).forEach(u=>{if(u.signedUrl)byPath[u.path]=u.signedUrl});
+  const ph={};data.forEach(r=>{if(byPath[r.avatar_path])ph[r.id]=byPath[r.avatar_path]});C.photos=ph},
+ async setPhoto(blob){
+  const old=C.me.avatar_path,path=`${C.me.id}/${Date.now().toString(36)}.jpg`;
+  const up=await sb.storage.from("avatars").upload(path,blob,{contentType:"image/jpeg",upsert:false});if(up.error)throw up.error;
+  const {error}=await sb.from("profiles").update({avatar_path:path}).eq("id",C.me.id);if(error){await sb.storage.from("avatars").remove([path]);throw error}
+  C.me.avatar_path=path;if(old)await sb.storage.from("avatars").remove([old]);await this.loadPhotos()},
+ async removePhoto(){
+  const old=C.me.avatar_path;const {error}=await sb.from("profiles").update({avatar_path:null}).eq("id",C.me.id);if(error)throw error;
+  C.me.avatar_path=null;if(old)await sb.storage.from("avatars").remove([old]);delete C.photos[C.me.id]},
  async guesserNames(){const {data,error}=await sb.rpc("guesser_names");if(error)throw error;return data||[]},
  async guesser(n){
   if(C.me){const {data,error}=await sb.rpc("guesser_today",n?{p_new:n}:{});if(error)throw error;return data}
@@ -693,6 +723,7 @@ const Live={
     const [rp,aw]=await Promise.all([sb.from("reports").select("*").eq("status","open"),sb.from("profiles").select("*").eq("age_band","16–17").eq("guardian_ok",false)]);
     C.reports=rp.data||[];C.awaiting=aw.data||[];
    }else{C.reports=[];C.awaiting=[]}
+   await Live.loadPhotos().catch(()=>{});
    if(!rtOn){rtOn=true;
     sb.channel("iyn-live").on("postgres_changes",{event:"*",schema:"public",table:"messages"},pl=>{
      const m=pl.new;if(!m||!m.id)return;const fresh=!allMsgs().some(x=>x.id===m.id);
@@ -730,7 +761,7 @@ const Live={
   const [tk,ch]=await Promise.all([sb.from("talks").select("*").order("created_at",{ascending:false}),sb.from("channels").select("*").order("sort",{ascending:true})]);C.talks=tk.data||[];C.channels=ch.data||C.channels},
  async deleteTalk(id){const {error}=await sb.from("talks").delete().eq("id",id);if(error)throw error;C.talks=C.talks.filter(x=>x.id!==id)},
  async approveGuardian(userId){const {error}=await sb.from("profiles").update({guardian_ok:true}).eq("id",userId);if(error)throw error;C.awaiting=C.awaiting.filter(x=>x.id!==userId)},
- async deleteAccount(){const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
+ async deleteAccount(){if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
  async setTeam(){}
 };
 const B=LIVE?Live:Demo;
@@ -752,9 +783,9 @@ function drawNav(cur){
  const u=unreadAll();
  const a=t=>`<a href="#${t[0]}" aria-current="${cur===t[0]?"page":"false"}">${IC[t[2]]}<span>${t[1]}</span>${t[0]==="community"&&u?`<span class="dot" aria-label="${u} unread">${u>99?"99+":u}</span>`:""}</a>`;
  $("nav1").innerHTML=TABS.map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play").map(a).join("");
- $("side-me").innerHTML=C.me?`${av(C.me.name)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
+ $("side-me").innerHTML=C.me?`${av(C.me.name,"",false,C.me.id)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
  $("side-me").href=C.me?"#profile":"#join";
- $("top-me").innerHTML=C.me?av(C.me.name,"sm"):`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":"#join";
+ $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":"#join";
  if(window.IYN_APP&&navigator.setAppBadge){u?navigator.setAppBadge(u).catch(()=>{}):navigator.clearAppBadge&&navigator.clearAppBadge().catch(()=>{})}
 }
 const demoBanner=()=>LIVE?"":`<div class="banner"><span><b>Demo mode.</b> Accounts and messages are saved only on this device until the app is connected to its database.</span></div>`;
@@ -867,7 +898,7 @@ function vHome(){
  <div class="grid2" style="margin-top:6px">
   <div><div class="sec-h"><h2>From the community</h2><a href="#community">Join the conversation</a></div><div class="card feed">${feed.length?feed.map(m=>`<div class="it">${av(m.author_name,"",m.author_team)}<div><div class="who">${m.author_team?"Island Youth Network team":esc(m.author_name)}<span>in <a href="#community-${esc(m.ch.id)}"># ${esc(m.ch.name)}</a> · ${esc(ago(m.created_at))}</span></div><div class="txt">${esc(m.body)}</div></div></div>`).join(""):`<p class="empty">No conversations yet. <a href="#community-general">Start one</a>.</p>`}</div></div>
   <div><div class="sec-h"><h2>Announcements</h2><a href="#community-announcements">See all</a></div><div class="card feed">${ann.length?ann.map(m=>`<div class="it">${av("",'',true)}<div><div class="who">Island Youth Network team<span>${esc(ago(m.created_at))}</span></div><div class="txt">${esc(m.body)}</div></div></div>`).join(""):`<p class="empty">No announcements yet.</p>`}</div>
-   <div class="sec-h"><h2>In the network</h2><a href="#community-members">All members</a></div><div class="card"><div class="faces">${C.members.slice(0,8).map(m=>`<a class="face" href="#community-members">${av(m.name)}<span>${esc(m.name.split(" ")[0])}</span></a>`).join("")||`<p class="empty">No one in the members list yet.</p>`}</div>${!u.in_directory?`<p class="mute" style="margin-top:12px"><a href="#profile">Add yourself</a> so others can find you.</p>`:""}</div></div>
+   <div class="sec-h"><h2>In the network</h2><a href="#community-members">All members</a></div><div class="card"><div class="faces">${C.members.slice(0,8).map(m=>`<a class="face" href="#community-members">${av(m.name,"",false,m.id)}<span>${esc(m.name.split(" ")[0])}</span></a>`).join("")||`<p class="empty">No one in the members list yet.</p>`}</div>${!u.in_directory?`<p class="mute" style="margin-top:12px"><a href="#profile">Add yourself</a> so others can find you.</p>`:""}</div></div>
  </div>
  <div class="sec-h"><h2>News</h2></div><div class="grid3">${NEWS.slice(0,3).map(n=>`<a class="card wk" href="${esc(n.url||"#news")}"${n.url?' target="_blank" rel="noopener"':""}><span class="tag">${esc(n.k)}</span><h3>${esc(n.t)}</h3><p class="mute">${esc(n.src)}</p></a>`).join("")}</div>`;
 }
@@ -944,7 +975,7 @@ function rxBar(m){
  return has+pick}
 function msgList(cid,empty){
  const list=msgsIn(cid);
- return list.length?list.map(m=>`<div class="msg${m.pinned?" pinned":""}${m.mine?" mine":""}">${av(m.author_name,"",m.author_team)}<div><div class="who">${m.author_team?"Island Youth Network team":esc(m.author_name)}${!m.author_team&&m.author_island?`<span>${esc(m.author_island)}</span>`:""}<span>${esc(ago(m.created_at))}</span>${m.pinned?"<span>📌 Pinned</span>":""}${m.removed?"<span>Removed</span>":""}</div><div class="txt">${esc(m.body)}</div>
+ return list.length?list.map(m=>`<div class="msg${m.pinned?" pinned":""}${m.mine?" mine":""}">${av(m.author_name,"",m.author_team,m.user_id)}<div><div class="who">${m.author_team?"Island Youth Network team":esc(m.author_name)}${!m.author_team&&m.author_island?`<span>${esc(m.author_island)}</span>`:""}<span>${esc(ago(m.created_at))}</span>${m.pinned?"<span>📌 Pinned</span>":""}${m.removed?"<span>Removed</span>":""}</div><div class="txt">${esc(m.body)}</div>
   <div class="mtools">${rxBar(m)}${C.me&&!m.author_team&&!m.mine&&!flagged.has(String(m.id))?`<button class="rep" data-report="${esc(m.id)}">Report</button>`:""}${flagged.has(String(m.id))?'<span class="mute" style="font-size:.78rem">Reported to the team</span>':""}</div></div></div>`).join(""):`<p class="mute">${esc(empty||"No messages yet. Start the conversation.")}</p>`;
 }
 function composer(ch,ph,teamOnly){
@@ -959,7 +990,7 @@ function vCommunity(c){
   let ms=C.members.filter(m=>(MF.region==="All"||m.region===MF.region)&&(!MF.q||[m.name,m.island,m.region,m.bio,(m.interests||[]).join(" ")].join(" ").toLowerCase().includes(MF.q.toLowerCase())));
   return head("members")+`<div class="frow" style="margin-bottom:16px"><label class="sr" for="mq">Search members</label><input type="search" id="mq" placeholder="Search by name, island or interest" value="${esc(MF.q)}" style="flex:1 1 240px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:46px"><label class="sr" for="mreg">Region</label><select id="mreg" style="padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:46px"><option value="All">All regions</option>${REGIONS.map(r=>`<option${MF.region===r?" selected":""}>${r}</option>`).join("")}</select></div>
   <p class="mute" style="margin-bottom:14px">Members who chose to appear here. To connect, say hello in <a href="#community-general"># General</a>: there are no private messages, to keep everyone safe. ${C.me&&!C.me.in_directory?`<a href="#profile">Add yourself.</a>`:""}</p>
-  <div class="members">${ms.map(m=>`<div class="card mem"><div class="hd">${av(m.name)}<div><b>${esc(m.name)}</b><p class="mute">${esc(m.island)}${m.region?` · ${esc(m.region)}`:""}</p></div></div>${m.bio?`<p style="font-size:.93rem;color:var(--ink2)">${esc(m.bio)}</p>`:""}<div class="chips">${(m.interests||[]).map(i=>`<span class="tag">${esc(i)}</span>`).join("")}</div>${C.me&&m.id!==myId()&&canPost()?`<button class="btn sm" data-hello="${esc(m.name)}">Say hello in # General</button>`:""}</div>`).join("")||`<p class="empty">No members match.</p>`}</div>`}
+  <div class="members">${ms.map(m=>`<div class="card mem"><div class="hd">${av(m.name,"",false,m.id)}<div><b>${esc(m.name)}</b><p class="mute">${esc(m.island)}${m.region?` · ${esc(m.region)}`:""}</p></div></div>${m.bio?`<p style="font-size:.93rem;color:var(--ink2)">${esc(m.bio)}</p>`:""}<div class="chips">${(m.interests||[]).map(i=>`<span class="tag">${esc(i)}</span>`).join("")}</div>${C.me&&m.id!==myId()&&canPost()?`<button class="btn sm" data-hello="${esc(m.name)}">Say hello in # General</button>`:""}</div>`).join("")||`<p class="empty">No members match.</p>`}</div>`}
  if(c)curChan=c;commTab="channels";
  const ch=chanList().find(x=>x.id===curChan)||chanList()[0];if(!ch)return head("channels")+`<p class="empty">Loading channels…</p>`;
  curChan=ch.id;seen[ch.id]=msgsIn(ch.id).length;store.set("iyn-seen",seen);
@@ -990,15 +1021,16 @@ function vSearch(q){
   ${sec("Courses",M,m=>`<a class="row" href="#learn-${m.id}">${IC.learn.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--teal)"')}<span><b>${esc(m.t)}</b><br><span class="mute">${esc(m.s)}</span></span></a>`)}
   ${sec("Opportunities",O,o=>`<a class="row" href="#opportunities-${esc(o.id)}">${IC.star.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--teal)"')}<span><b>${esc(o.title)}</b><br><span class="mute">${esc(o.org)}</span></span></a>`)}
   ${sec("Events",E,e=>`<a class="row" href="#events">${IC.events.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--teal)"')}<span><b>${esc(e.title)}</b><br><span class="mute">${esc(e.place)}</span></span></a>`)}
-  ${sec("Members",U,m=>`<a class="row" href="#community-members">${av(m.name,"sm")}<span><b>${esc(m.name)}</b><br><span class="mute">${esc(m.island)}</span></span></a>`)}
+  ${sec("Members",U,m=>`<a class="row" href="#community-members">${av(m.name,"sm",false,m.id)}<span><b>${esc(m.name)}</b><br><span class="mute">${esc(m.island)}</span></span></a>`)}
   ${total?"":`<p class="empty">Nothing found. Try another word.</p>`}</div>`;
 }
 function vProfile(){
  const u=C.me;if(!u)return vSignin();
  const badges=MODULES.filter(m=>modPct(m)===100).length+C.talks.filter(watched).length;
- return `${demoBanner()}<div class="cover"></div><div class="phead">${av(u.name,"lg")}<div style="padding-bottom:6px"><h1>${esc(u.name)}</h1><p class="mute">${esc(u.island)} · ${esc(u.region)}${isTeam()?' · <span class="tag">Island Youth Network team</span>':""}</p></div></div>
+ return `${demoBanner()}<div class="cover"></div><div class="phead">${av(u.name,"lg",false,u.id)}<div class="pname"><h1>${esc(u.name)}</h1><p class="mute">${esc(u.island)} · ${esc(u.region)}${isTeam()?' · <span class="tag">Island Youth Network team</span>':""}</p></div></div>
  <div class="stats" style="margin-bottom:18px"><div class="stat"><b>${badges}</b><span>badges</span></div><div class="stat"><b>${C.talks.filter(watched).length}</b><span>talks watched</span></div><div class="stat"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="stat"><b>${C.rsvps.size}</b><span>events</span></div></div>
  <div class="grid2"><form class="card" id="pf"><h2 style="font-size:1.2rem">Your profile</h2>
+  <div class="fld"><span class="lbl">Profile photo</span><div class="pphoto">${av(u.name,"lg",false,u.id)}<div>${u.age_band==="16–17"?`<p class="mute">Profile photos are for members aged 18 and over. Your initials are shown instead.</p>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm">${photoOf(u.id)?"Change photo":"Add a photo"}<input type="file" id="pf-photo" accept="image/*" hidden></label>${photoOf(u.id)?`<button type="button" class="btn sm" data-rmphoto="1">Remove</button>`:""}</div><p class="mute" style="font-size:.84rem;margin-top:6px">Only signed-in members can see it. We crop it to a square and remove hidden location data before it's uploaded.</p>`}</div></div></div>
   <div class="fld"><label for="pf-n">Name</label><input id="pf-n" value="${esc(u.name)}" maxlength="80"></div>
   <div class="fld"><label for="pf-i">Island</label><input id="pf-i" value="${esc(u.island)}" maxlength="80"></div>
   <div class="fld"><label for="pf-b">About you</label><textarea id="pf-b" rows="3" maxlength="280" placeholder="What you work on, and what you'd like to connect about">${esc(u.bio||"")}</textarea></div>
@@ -1080,7 +1112,7 @@ function gzScore(ans,list){
   const km=2*6371*Math.asin(Math.min(1,Math.sqrt(a)));
   let b=Math.atan2(Math.sin(dn)*Math.cos(ans.lat*r),Math.cos(g.lat*r)*Math.sin(ans.lat*r)-Math.sin(g.lat*r)*Math.cos(ans.lat*r)*Math.cos(dn))/r;b=(b+360)%360;
   const ok=g.name===ans.name;
-  return {name,correct:ok,km:Math.round(km),dir:ok?"":["N","NE","E","SE","S","SW","W","NW"][Math.floor(((b+22.5)%360)/45)],pct:Math.max(0,Math.round(100*(1-km/20015)))}});
+  return {name,correct:ok,km:Math.round(km),dir:ok?"":["N","NE","E","SE","S","SW","W","NW"][Math.floor(((b+22.5)%360)/45)],pct:Math.max(0,Math.round(100*(1-km/20015))),deg:Math.round(b)}});
 }
 function gzDemo(newName){
  const day=gzToday();let st=store.get("iyn-gz-demo",{});if(st.day!==day)st={day,g:[]};
@@ -1112,12 +1144,12 @@ async function gzLoad(force){
  catch(e){GZ.state={error:friendly(e)}}
  if((location.hash||"").startsWith("#play"))rerender();
 }
-const gzKm=n=>n>=1000?`${(n/1000).toFixed(n>=10000?0:1)}k km`:`${n} km`;
+const gzKm=n=>`${Number(n).toLocaleString("en-IE")} km`;
 const gzSq=g=>g.correct?"🟩":g.pct>=95?"🟨":g.pct>=80?"🟧":"🟥";
 function gzRow(g){
  if(g.correct)return `<li class="gz-g ok"><span class="gn">${esc(g.name)}</span><span class="gk">You found it</span><span class="gd" aria-hidden="true">🏝️</span></li>`;
- const d=GZ_DIRS[g.dir]||["",0];
- return `<li class="gz-g"><span class="gn">${esc(g.name)}</span><span class="gk">${gzKm(g.km)}</span><span class="gd" role="img" aria-label="Today's island is to the ${d[0]}"><svg viewBox="0 0 24 24" style="transform:rotate(${d[1]}deg)" aria-hidden="true"><path d="M12 3l6 9h-4v9h-4v-9H6z" fill="currentColor"/></svg></span><span class="gp" style="--p:${g.pct}%"><b>${g.pct}%</b></span></li>`;
+ const d=GZ_DIRS[g.dir]||["",0],deg=g.deg!=null?g.deg:d[1];
+ return `<li class="gz-g"><span class="gn">${esc(g.name)}</span><span class="gk">${gzKm(g.km)}</span><span class="gd" role="img" aria-label="Today's island is to the ${d[0]} (${deg}°)" title="${deg}° from north"><svg viewBox="0 0 24 24" style="transform:rotate(${deg}deg)" aria-hidden="true"><path d="M12 3l6 9h-4v9h-4v-9H6z" fill="currentColor"/></svg></span><span class="gp" style="--p:${g.pct}%"><b>${g.pct}%</b></span></li>`;
 }
 function gzNext(){const now=new Date(),parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Dublin",hour:"2-digit",minute:"2-digit",hour12:false}).format(now).split(":").map(Number);const left=24*60-(parts[0]*60+parts[1]);return `${Math.floor(left/60)}h ${left%60}m`}
 function gzShareText(s){return `Island Guesser #${s.number} ${s.solved?s.guesses.length:"X"}/6\n${s.guesses.map(gzSq).join("")}\n${location.href.split("#")[0]}#play`}
@@ -1146,6 +1178,7 @@ function vPlay(){
   side+=`<div class="card" style="margin-top:16px"><h3 style="font-size:1.08rem">Leaderboard</h3><p class="mute" style="font-size:.86rem">Current streaks. Only members who appear in the members list are shown, by first name and island.</p>${GZ.board.length?`<ol class="gz-board">${GZ.board.map(r=>`<li${r.me?' class="me"':""}><span>${esc(r.name)}<small>${esc(r.island)}</small></span><b>${r.streak} 🔥</b></li>`).join("")}</ol>`:`<p class="empty">No one yet. Be the first!</p>`}${C.me.in_directory?"":`<p class="mute" style="font-size:.84rem">To appear here, <a href="#profile">join the members list</a>.</p>`}</div>`}
  else side=`<div class="card"><h3 style="font-size:1.08rem">Keep your streak</h3><p class="mute">Members get stats, streaks and a place on the leaderboard. It's free.</p><a class="btn sun" href="#join" style="margin-top:10px">Join the network</a></div>`;
  return head+demoBanner()+`<div class="gz"><div><div class="card"><div class="gz-top"><span class="tag">#${s.number}</span><span class="mute">${esc(fmtD(s.day))}</span></div><ol class="gz-clues">${clues}</ol></div>
+  <details class="gz-how"><summary>How the numbers work</summary><p>Distances are measured in a straight line over the Earth's surface, from the centre of your guess to the centre of today's island. The arrow points the way you'd set off from your guess. The percentage shows how close you are: 0% is the far side of the world (about 20,000 km away) and 100% is the island itself. Because the Earth is so big, anything within about 2,000 km scores 90% or more.</p></details>
   <ol class="gz-guesses">${s.guesses.map(gzRow).join("")}${Array.from({length:Math.max(0,6-s.guesses.length)},()=>`<li class="gz-g empty"></li>`).join("")}</ol>${form}${result}</div><aside>${side}</aside></div>`;
 }
 async function gzGuess(raw){
@@ -1162,6 +1195,19 @@ async function gzShare(){
  if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e&&e.name==="AbortError")return}}
  try{await navigator.clipboard.writeText(t);toast("Result copied. Paste it anywhere.")}catch(e){openModal(`<h2 id="mt">Your result</h2><textarea readonly rows="4" style="width:100%;margin:10px 0">${esc(t)}</textarea><button class="btn" id="mclose">Close</button>`)}
 }
+
+/* ============ profile photos ============ */
+function squarePhoto(file){
+ return new Promise((ok,no)=>{
+  if(!file||!/^image\//.test(file.type))return no(new Error("Please choose a photo (JPG, PNG or similar)."));
+  if(file.size>20e6)return no(new Error("That photo is too big. Please pick one under 20 MB."));
+  const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const w=img.naturalWidth,h=img.naturalHeight,sz=Math.min(w,h),c=document.createElement("canvas");c.width=c.height=400;
+   const x=c.getContext("2d");x.imageSmoothingQuality="high";x.drawImage(img,(w-sz)/2,(h-sz)/2,sz,sz,0,0,400,400);URL.revokeObjectURL(u);
+   c.toBlob(b=>b?ok(b):no(new Error("Couldn't read that photo.")),"image/jpeg",.85)};
+  img.onerror=()=>{URL.revokeObjectURL(u);no(new Error("Couldn't read that photo. Try a JPG or PNG."))};
+  img.src=u})}
+async function changePhoto(file){toast("Uploading your photo…");await act(async()=>{const b=await squarePhoto(file);await B.setPhoto(b)},"Photo saved")}
 
 /* ============ router ============ */
 let keepScroll=false;
@@ -1196,6 +1242,7 @@ document.addEventListener("click",async e=>{
  if(e.target.closest("#guest")){guest=true;store.set("iyn-guest",true);location.hash="#learn";return}
  if(e.target.id==="mclose"||e.target.id==="modal"){closeModal();return}
  if(g("gzshare")){gzShare();return}
+ if(g("rmphoto")){act(()=>B.removePhoto(),"Photo removed");return}
  if(g("gzretry")){gzLoad(true);return}
  if(e.target.closest("#searchbtn")){const s=$("searchwrap");s.classList.add("open");$("gq").focus();return}
  if(e.target.id==="forgot"){const em=$("si-e").value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){$("si-err").textContent="Type your email above first, then press this link.";return}const r=await B.resetPassword(em);$("si-err").textContent=r.error||"Check your email for a link to reset your password.";return}
@@ -1237,6 +1284,7 @@ document.addEventListener("click",async e=>{
  if(pickFor&&!e.target.closest(".picker")){pickFor=null;const box=$("msgs");if(box)box.innerHTML=msgList(box.dataset.room)}
 });
 document.addEventListener("change",e=>{
+ if(e.target.id==="pf-photo"&&e.target.files[0]){changePhoto(e.target.files[0]);return}
  if(e.target.id==="cpick")location.hash="#community-"+e.target.value;
  if(e.target.id==="oreg"){OF.region=e.target.value;rerender()}
  if(e.target.id==="mreg"){MF.region=e.target.value;rerender()}

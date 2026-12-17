@@ -626,7 +626,7 @@ begin
     if gb.id = ans.id then solved := true; end if;
     outg := outg || jsonb_build_object('name', gb.name, 'correct', gb.id = ans.id, 'km', round(km::numeric),
       'dir', case when gb.id = ans.id then '' else dirs[(floor(mod((brg + 22.5)::numeric, 360) / 45))::int + 1] end,
-      'pct', greatest(0, round(100 * (1 - km / 20015)::numeric)));
+      'pct', greatest(0, round(100 * (1 - km / 20015)::numeric)), 'deg', round(brg::numeric));
   end loop;
 
   k := coalesce(array_length(list, 1), 0);
@@ -729,3 +729,54 @@ insert into public.island_bank (name, aliases, clues, lat, lon, link) values
 ('Lesbos',array['Lesvos','Λέσβος']::text[],array['Aegean Sea, close to the Turkish coast','About 1,600 km²','About 85,000 people','Greek','A petrified forest, and the poet Sappho','Greece']::text[],39.2,26.3,'https://en.wikipedia.org/wiki/Lesbos'),
 ('Bornholm',array[]::text[],array['Baltic Sea','About 590 km²','About 39,000 people','Danish','Round medieval churches, and the nickname ''the sunshine island''','Denmark']::text[],55.1,14.9,'https://en.wikipedia.org/wiki/Bornholm')
 on conflict (name) do nothing;
+
+
+-- Profile photos. Members only (private store, short-lived links), 18+ only, team can remove any photo.
+alter table public.profiles add column if not exists avatar_path text;
+
+-- Members can only point their photo at their own folder, and 16-17s can't set one. The team can clear photos.
+create or replace function public.protect_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- auth.uid() is empty in the SQL editor, so the owner can still promote team members there.
+  if auth.uid() is not null and not public.is_team() then
+    new.role := old.role;
+    new.guardian_ok := old.guardian_ok;
+    new.age_band := old.age_band;
+    if new.avatar_path is distinct from old.avatar_path and new.avatar_path is not null then
+      if new.age_band = '16–17' then raise exception 'Profile photos are for members aged 18 and over.'; end if;
+      if split_part(new.avatar_path, '/', 1) <> auth.uid()::text then raise exception 'Not your photo.'; end if;
+    end if;
+  elsif auth.uid() is not null and new.avatar_path is distinct from old.avatar_path and new.avatar_path is not null
+        and split_part(new.avatar_path, '/', 1) <> new.id::text then
+    raise exception 'Not this member''s photo.';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.protect_profile() from public, anon, authenticated;
+
+-- Who has a photo (signed-in members only). No other profile details.
+create or replace view public.member_photos with (security_barrier) as
+  select id, avatar_path from public.profiles where avatar_path is not null;
+revoke all on public.member_photos from public, anon, authenticated;
+grant select on public.member_photos to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', false, 2097152, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+
+create or replace function public.can_have_photo() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and age_band <> '16–17') $$;
+revoke execute on function public.can_have_photo() from public, anon;
+grant execute on function public.can_have_photo() to authenticated;
+
+create policy "members see photos" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars');
+create policy "upload own photo" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select public.can_have_photo()));
+create policy "replace own photo" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select public.can_have_photo()));
+create policy "delete own photo or team" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_team())));
