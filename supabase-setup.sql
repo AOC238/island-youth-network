@@ -800,3 +800,188 @@ begin
   return new;
 end $$;
 revoke execute on function public.stamp_message() from public, anon, authenticated;
+
+
+-- 18+ only, team approval before access, and automatic moderation of banned words.
+
+-- ---------- Approval ----------
+alter table public.profiles add column if not exists status text not null default 'pending'
+  check (status in ('pending', 'approved', 'declined'));
+alter table public.profiles add column if not exists join_reason text check (join_reason is null or char_length(join_reason) <= 600);
+alter table public.profiles add column if not exists reviewed_at timestamptz;
+update public.profiles set status = 'approved' where status = 'pending';  -- everyone already in is approved
+
+-- ---------- 18+ only ----------
+alter table public.profiles drop constraint if exists adults_only;
+alter table public.profiles add constraint adults_only check (age_band <> '16–17');
+
+create or replace function public.is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and (status = 'approved' or role = 'team')) $$;
+revoke execute on function public.is_member() from public, anon;
+grant execute on function public.is_member() to authenticated;
+
+create or replace function public.can_post() returns boolean
+language sql stable security definer set search_path = public as $$ select public.is_member() $$;
+
+create or replace function public.can_have_photo() returns boolean
+language sql stable security definer set search_path = public as $$ select public.is_member() $$;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+begin
+  if m->>'age_band' = '16–17' then raise exception 'The Island Youth Network is for people aged 18 and over.'; end if;
+  insert into public.profiles (id, name, island, region, age_band, interests, join_reason, status)
+  values (new.id,
+          coalesce(nullif(m->>'name',''), 'New member'),
+          coalesce(nullif(m->>'island',''), 'Unknown'),
+          coalesce(nullif(m->>'region',''), 'Other'),
+          coalesce(nullif(m->>'age_band',''), '18–24'),
+          coalesce(array(select jsonb_array_elements_text(m->'interests')), '{}'),
+          left(nullif(m->>'join_reason',''), 600),
+          'pending');
+  return new;
+end $$;
+
+-- Members can't approve themselves; only the team changes status.
+create or replace function public.protect_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.is_team() then
+    new.role := old.role;
+    new.guardian_ok := old.guardian_ok;
+    new.age_band := old.age_band;
+    new.status := old.status;
+    new.reviewed_at := old.reviewed_at;
+    if new.avatar_path is distinct from old.avatar_path and new.avatar_path is not null
+       and split_part(new.avatar_path, '/', 1) <> auth.uid()::text then
+      raise exception 'Not your photo.';
+    end if;
+  elsif auth.uid() is not null then
+    if new.status is distinct from old.status then new.reviewed_at := now(); end if;
+    if new.avatar_path is distinct from old.avatar_path and new.avatar_path is not null
+       and split_part(new.avatar_path, '/', 1) <> new.id::text then
+      raise exception 'Not this member''s photo.';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.protect_profile() from public, anon, authenticated;
+
+-- Member-only content now needs an approved account (or the team).
+alter policy "read channels" on public.channels using ((select public.is_member()));
+alter policy "read messages" on public.messages using ((select public.is_member()) and ((not removed) or (select public.is_team())));
+alter policy "read reactions" on public.reactions using ((select public.is_member()));
+alter policy "members watch talks" on public.talks using ((published and (select public.is_member())) or (select public.is_team()));
+alter policy "make a report" on public.reports with check (reporter_id = (select auth.uid()) and (select public.is_member()));
+alter policy "add rsvp" on public.rsvps with check (user_id = (select auth.uid()) and (select public.is_member()));
+alter policy "suggest opportunity" on public.opportunities with check ((select public.is_member()));
+alter policy "members see photos" on storage.objects using (bucket_id = 'avatars' and (select public.is_member()));
+
+create or replace view public.directory with (security_barrier) as
+  select id, name, island, region, interests, bio, created_at from public.profiles
+   where in_directory and status = 'approved' and public.is_member();
+create or replace view public.member_photos with (security_barrier) as
+  select id, avatar_path from public.profiles where avatar_path is not null and public.is_member();
+
+-- Leaderboard: approved members only.
+create or replace function public.guesser_leaderboard()
+returns table (name text, island text, streak int, solved int, avg_guesses numeric, me boolean)
+language sql stable security definer set search_path = '' as $$
+  with s as (
+    select user_id, day, day - (row_number() over (partition by user_id order by day))::int as grp
+      from public.guesser_plays where solved),
+  runs as (select user_id, max(day) as last_day, count(*)::int as len from s group by user_id, grp),
+  cur as (select user_id, max(len) filter (where last_day >= public.guesser_date() - 1) as streak from runs group by user_id),
+  tot as (select user_id, count(*) filter (where solved)::int as solved_n,
+                 avg(array_length(guesses, 1)) filter (where solved) as avg_g
+            from public.guesser_plays group by user_id)
+  select split_part(p.name, ' ', 1), p.island, coalesce(c.streak, 0), t.solved_n, round(t.avg_g, 1), p.id = auth.uid()
+    from tot t join public.profiles p on p.id = t.user_id left join cur c on c.user_id = t.user_id
+   where public.is_member() and t.solved_n > 0 and p.status = 'approved' and (p.in_directory or p.id = auth.uid())
+   order by 3 desc, 4 desc, 5 asc nulls last limit 10 $$;
+
+-- The team's review list, with the sign-up email so they can check who someone is.
+create or replace function public.review_queue()
+returns table (id uuid, email text, email_confirmed boolean, name text, island text, region text, age_band text,
+               interests text[], join_reason text, status text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.is_team() then raise exception 'Team only'; end if;
+  return query select p.id, u.email::text, u.email_confirmed_at is not null, p.name, p.island, p.region, p.age_band,
+                      p.interests, p.join_reason, p.status, p.created_at
+                 from public.profiles p join auth.users u on u.id = p.id
+                where p.status <> 'approved' order by (p.status = 'pending') desc, p.created_at;
+end $$;
+revoke execute on function public.review_queue() from public, anon;
+grant execute on function public.review_queue() to authenticated;
+
+-- ---------- Automatic moderation ----------
+create table if not exists public.banned_words (
+  id         bigint generated always as identity primary key,
+  word       text not null unique check (word ~ '^[a-z]{2,40}$'),
+  created_at timestamptz not null default now()
+);
+alter table public.banned_words enable row level security;
+drop policy if exists "team reads banned words" on public.banned_words;
+create policy "team reads banned words" on public.banned_words for select to authenticated using ((select public.is_team()));
+drop policy if exists "team adds banned words" on public.banned_words;
+create policy "team adds banned words" on public.banned_words for insert to authenticated with check ((select public.is_team()));
+drop policy if exists "team edits banned words" on public.banned_words;
+create policy "team edits banned words" on public.banned_words for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+drop policy if exists "team deletes banned words" on public.banned_words;
+create policy "team deletes banned words" on public.banned_words for delete to authenticated using ((select public.is_team()));
+grant select, insert, update, delete on public.banned_words to authenticated;
+
+-- True if the text contains a banned word: whole words only (so "Scunthorpe" or "class" are fine),
+-- case-insensitive, catching repeated letters ("shiiit") and symbol or digit swaps ("sh1t", "f@ck", "f*ck").
+create or replace function public.has_banned_word(t text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare pat text; norm text;
+begin
+  if t is null or t = '' then return false; end if;
+  -- each letter may be repeated or swapped for a symbol or digit: f*ck, f@ck, sh1t, shiiit
+  select '\m(' || string_agg(regexp_replace(word, '(.)', '(?:\1|[*@$!#%^&|0-9])+', 'g'), '|') || ')\M' into pat from public.banned_words;
+  if pat is null then return false; end if;
+  norm := lower(t);
+  return norm ~ pat;
+end $$;
+revoke execute on function public.has_banned_word(text) from public, anon, authenticated;
+
+create or replace function public.moderate_text() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if TG_TABLE_NAME = 'messages' then
+    if public.has_banned_word(new.body) then
+      raise exception 'Your message wasn''t posted because it contains language that isn''t allowed in the Island Youth Network. Please rephrase it.' using errcode = 'P0001';
+    end if;
+  elsif TG_TABLE_NAME = 'profiles' then
+    if public.has_banned_word(concat_ws(' ', new.name, new.island, new.bio, new.join_reason)) then
+      raise exception 'That contains language that isn''t allowed in the Island Youth Network. Please change it.' using errcode = 'P0001';
+    end if;
+  elsif TG_TABLE_NAME = 'opportunities' then
+    if not public.is_team() and public.has_banned_word(concat_ws(' ', new.title, new.org, new.summary, new.who)) then
+      raise exception 'That contains language that isn''t allowed in the Island Youth Network. Please change it.' using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.moderate_text() from public, anon, authenticated;
+
+drop trigger if exists moderate_messages on public.messages;
+create trigger moderate_messages before insert or update of body on public.messages for each row execute function public.moderate_text();
+drop trigger if exists moderate_profiles on public.profiles;
+create trigger moderate_profiles before insert or update of name, island, bio, join_reason on public.profiles for each row execute function public.moderate_text();
+drop trigger if exists moderate_opportunities on public.opportunities;
+create trigger moderate_opportunities before insert or update on public.opportunities for each row execute function public.moderate_text();
+
+insert into public.banned_words (word) values
+ ('fuck'),('fucks'),('fucked'),('fucker'),('fuckers'),('fucking'),('fuckin'),('fuckoff'),('motherfucker'),('motherfucking'),('fk'),('fck'),('fcking'),('fuk'),('fuking'),('wtf'),('stfu'),
+ ('shit'),('shits'),('shite'),('shitty'),('shithead'),('bullshit'),('horseshit'),
+ ('cunt'),('cunts'),('twat'),('twats'),('wanker'),('wankers'),('wank'),('bollocks'),('bellend'),('knobhead'),('dickhead'),('dickheads'),('cocksucker'),
+ ('bitch'),('bitches'),('bitchy'),('bastard'),('bastards'),('asshole'),('assholes'),('arsehole'),('arseholes'),('dumbass'),('jackass'),
+ ('slut'),('sluts'),('whore'),('whores'),('slag'),('skank'),('porn'),('porno'),('nude'),('nudes'),
+ ('nigger'),('niggers'),('nigga'),('niggas'),('faggot'),('faggots'),('dyke'),('tranny'),('trannies'),('retard'),('retards'),('retarded'),
+ ('paki'),('pakis'),('kike'),('spic'),('wetback'),('gook'),('chink'),('coon'),('raghead'),('towelhead'),('gyppo'),('pikey'),('knacker')
+on conflict (word) do nothing;

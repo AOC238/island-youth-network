@@ -465,7 +465,7 @@ const LOGO_W="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAAEGCAQAAADiEsd0
 /* ============ fixed content ============ */
 const REGIONS=["Ireland and Atlantic Europe","Caribbean","Pacific","Indian Ocean","Mediterranean","Nordic and Arctic","Other"];
 const INTERESTS=["Climate","Ocean","Energy","Housing","Language and culture","Youth employment","Transport","Biodiversity","Policy and advocacy","Storytelling and film"];
-const AGES=["16–17","18–24","25–30","Over 30"];
+const AGES=["18–24","25–30","Over 30"];
 const KINDS=["Funding","Exchanges and travel","Fellowships and training","Awards","Network"];
 const KCOL={"Funding":"#ffb547","Exchanges and travel":"#2fc4c0","Fellowships and training":"#7b8cff","Awards":"#ff6b4a","Network":"#0a7189"};
 const OPP_REGIONS=["Ireland","Europe","Global","Commonwealth","SIDS"];
@@ -614,7 +614,7 @@ let L=store.get("iyn3",{me:null,msgs:[],rsvps:[],saved:[],prog:{},reports:[],opp
 const saveL=()=>store.set("iyn3",L);
 let seen=store.get("iyn-seen",{}),flagged=new Set(store.get("iyn-flagged",[])),guest=store.get("iyn-guest",false),hideCheck=store.get("iyn-hidecheck",false);
 const isTeam=()=>!!(C.me&&C.me.role==="team");
-const canPost=()=>!!(C.me&&(C.me.age_band!=="16–17"||C.me.guardian_ok||isTeam()));
+const canPost=()=>!!C.me;
 const chanList=()=>C.channels.filter(c=>(c.kind||"channel")==="channel");
 const msgsIn=c=>(C.msgs[c]||[]).filter(m=>!m.removed||isTeam());
 const unreadIn=c=>Math.max(0,msgsIn(c).length-(seen[c]||0));
@@ -645,11 +645,11 @@ const Demo={
   C.talks=[...L.talks,...DEMO_TALKS.filter(t=>!L.delTalks.includes(t.id))];C.teasers=false;
   C.me=L.me;C.rsvps=new Set(L.rsvps);C.saved=new Set(L.saved);C.prog=L.prog;C.reports=L.reports;
   C.members=C.me&&C.me.in_directory?[C.me,...DEMO_MEMBERS]:DEMO_MEMBERS;
-  C.awaiting=C.me&&C.me.age_band==="16–17"&&!C.me.guardian_ok?[C.me]:[];
+  C.awaiting=[];
   C.rx=JSON.parse(JSON.stringify(L.rx||{}));if(!C.rx[5])C.rx[5]={"🌊":["s1","s2"],"👏":["s3"]};if(!C.rx[8])C.rx[8]={"💡":["s4"]};
   C.counts={};C.rsvps.forEach(id=>C.counts[id]=1);
  },
- async signUp(f){L.me={id:"me",name:f.name,island:f.island,region:f.region,age_band:f.age_band,interests:f.interests,guardian_email:f.guardian_email||"",guardian_ok:false,role:"member",in_directory:false,bio:"",email:f.email,created_at:new Date().toISOString()};saveL();await this.init();return{ok:true}},
+ async signUp(f){L.me={id:"me",name:f.name,island:f.island,region:f.region,age_band:f.age_band,interests:f.interests,join_reason:f.join_reason||"",status:"approved",role:"member",in_directory:false,bio:"",email:f.email,created_at:new Date().toISOString()};saveL();await this.init();return{ok:true}},
  async signIn(){return{error:"In demo mode, accounts only exist on this device. Create an account instead."}},
  async signOut(){L.me=null;saveL();await this.init()},
  async resetPassword(){return{error:"Password reset works once the app is connected to its database."}},
@@ -667,7 +667,7 @@ const Demo={
  async progress(mod,p){C.prog[mod]=p;L.prog=C.prog;saveL()},
  async saveTalk(t){if(t.id&&!String(t.id).startsWith("new")){const i=L.talks.findIndex(x=>x.id===t.id);if(i>=0)L.talks[i]={...L.talks[i],...t};else{L.delTalks.push(t.id);L.talks.unshift({...DEMO_TALKS.find(x=>x.id===t.id),...t,id:"tl"+uid(),sample:false})}}else L.talks.unshift({...t,id:"tl"+uid()});saveL();await this.init()},
  async deleteTalk(id){L.talks=L.talks.filter(x=>x.id!==id);L.delTalks.push(id);saveL();await this.init()},
- async approveGuardian(){L.me.guardian_ok=true;saveL();C.me=L.me;C.awaiting=[]},
+ async review(){C.awaiting=[]},
  async deleteAccount(){L={me:null,msgs:[],rsvps:[],saved:[],prog:{},reports:[],opps:[],events:[],removed:[],talks:[],delTalks:[],rx:{}};saveL();store.set("iyn-seen",{});seen={};await this.init()},
  async setTeam(on){L.me.role=on?"team":"member";saveL();C.me=L.me}
 };
@@ -681,6 +681,7 @@ const friendly=e=>{const m=(e&&e.message)||String(e||"");
  if(/rate limit/i.test(m))return"Too many emails were sent just now. Please wait a few minutes and try again.";
  if(/Password should be/i.test(m))return"Please choose a password of at least 8 characters.";
  if(/row-level security/i.test(m))return"You don't have permission to do that.";
+ if(/Database error saving new user/i.test(m))return"We couldn't create your account. Please check your details: they can't include offensive language, and members must be 18 or over.";
  return m||"Something went wrong. Please try again."};
 const Live={
  async loadPhotos(){
@@ -726,12 +727,14 @@ const Live={
   if(loadingUser)return loadingUser;
   loadingUser=(async()=>{
    const {data:{session}}=await sb.auth.getSession();
-   if(!session){C.me=null;C.msgs={};C.channels=[];C.rsvps=new Set();C.saved=new Set();C.prog={};C.reports=[];C.awaiting=[];C.rx={};C.members=[];
+   C.pending=null;
+   let prof=null;
+   if(session){const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id);prof=p&&p[0]?{...p[0],email:session.user.email}:null;
+    if(prof&&prof.status!=="approved"&&prof.role!=="team"){C.pending=prof;prof=null}}
+   if(!session||!prof){C.me=null;C.msgs={};C.channels=[];C.rsvps=new Set();C.saved=new Set();C.prog={};C.reports=[];C.awaiting=[];C.rx={};C.members=[];C.photos={};
     const {data:tt}=await sb.from("talk_teasers").select("*").order("recorded_on",{ascending:false});C.talks=tt||[];C.teasers=true;return}
    const id=session.user.id;
-   const {data:p}=await sb.from("profiles").select("*").eq("id",id);
-   C.me=p&&p[0]?{...p[0],email:session.user.email}:null;
-   if(!C.me)return;
+   C.me=prof;
    const [ch,ms,rs,sv,pr,op,dir,tk,rx]=await Promise.all([
     sb.from("channels").select("*").order("sort",{ascending:true}),
     sb.from("messages").select("*").order("created_at",{ascending:false}).limit(500),
@@ -748,8 +751,8 @@ const Live={
    C.opps=op.data||C.opps;C.members=dir.data||[];C.talks=tk.data||[];C.teasers=false;
    C.rx={};(rx.data||[]).forEach(r=>rxAdd(r.message_id,r.emoji,r.user_id));
    if(C.me.role==="team"){
-    const [rp,aw]=await Promise.all([sb.from("reports").select("*").eq("status","open"),sb.from("profiles").select("*").eq("age_band","16–17").eq("guardian_ok",false)]);
-    C.reports=rp.data||[];C.awaiting=aw.data||[];
+    const [rp,aw]=await Promise.all([sb.from("reports").select("*").eq("status","open"),sb.rpc("review_queue")]);
+    C.reports=rp.data||[];C.awaiting=(aw.data||[]).filter(x=>x.status==="pending");
    }else{C.reports=[];C.awaiting=[]}
    await Live.loadPhotos().catch(()=>{});
    if(!rtOn){rtOn=true;
@@ -766,10 +769,10 @@ const Live={
   })().finally(()=>{loadingUser=null});
   return loadingUser;
  },
- async signUp(f){const {data,error}=await sb.auth.signUp({email:f.email,password:f.password,options:{data:{name:f.name,island:f.island,region:f.region,age_band:f.age_band,interests:f.interests,guardian_email:f.guardian_email||""},emailRedirectTo:location.origin+location.pathname}});
+ async signUp(f){const {data,error}=await sb.auth.signUp({email:f.email,password:f.password,options:{data:{name:f.name,island:f.island,region:f.region,age_band:f.age_band,interests:f.interests,join_reason:f.join_reason||""},emailRedirectTo:location.origin+location.pathname}});
   if(error)return{error:friendly(error)};if(!data.session)return{confirm:true};await this.loadUser();return{ok:true}},
  async signIn(email,password){const {error}=await sb.auth.signInWithPassword({email,password});if(error)return{error:friendly(error)};await this.loadUser();return{ok:true}},
- async signOut(){await sb.auth.signOut();await this.loadUser()},
+ async signOut(){await sb.auth.signOut();C.pending=null;await this.loadUser()},
  async resetPassword(email){const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});return error?{error:friendly(error)}:{ok:true}},
  async updatePassword(pw){const {error}=await sb.auth.updateUser({password:pw});return error?{error:friendly(error)}:{ok:true}},
  async updateProfile(f){const {error}=await sb.from("profiles").update(f).eq("id",C.me.id);if(error)throw error;Object.assign(C.me,f);const {data}=await sb.from("directory").select("*").order("created_at",{ascending:false});C.members=data||C.members},
@@ -788,7 +791,7 @@ const Live={
   const r=t.id?await sb.from("talks").update(row).eq("id",t.id):await sb.from("talks").insert(row);if(r.error)throw r.error;
   const [tk,ch]=await Promise.all([sb.from("talks").select("*").order("created_at",{ascending:false}),sb.from("channels").select("*").order("sort",{ascending:true})]);C.talks=tk.data||[];C.channels=ch.data||C.channels},
  async deleteTalk(id){const {error}=await sb.from("talks").delete().eq("id",id);if(error)throw error;C.talks=C.talks.filter(x=>x.id!==id)},
- async approveGuardian(userId){const {error}=await sb.from("profiles").update({guardian_ok:true}).eq("id",userId);if(error)throw error;C.awaiting=C.awaiting.filter(x=>x.id!==userId)},
+ async review(userId,status){const {error}=await sb.from("profiles").update({status}).eq("id",userId);if(error)throw error;C.awaiting=C.awaiting.filter(x=>x.id!==userId)},
  async deleteAccount(){if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path,srcOf(C.me.avatar_path)]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
  async setTeam(){}
 };
@@ -813,7 +816,7 @@ function drawNav(cur){
  $("nav1").innerHTML=TABS.map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play").map(a).join("");
  $("side-me").innerHTML=C.me?`${av(C.me.name,"",false,C.me.id)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
  $("side-me").href=C.me?"#profile":"#join";
- $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":"#join";
+ $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):C.pending?`<span class="btn sm">Pending</span>`:`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":C.pending?"#profile":"#join";
  if(window.IYN_APP&&navigator.setAppBadge){u?navigator.setAppBadge(u).catch(()=>{}):navigator.clearAppBadge&&navigator.clearAppBadge().catch(()=>{})}
 }
 const demoBanner=()=>LIVE?"":`<div class="banner"><span><b>Demo mode.</b> Accounts and messages are saved only on this device until the app is connected to its database.</span></div>`;
@@ -823,14 +826,14 @@ const locked=()=>!C.me;
 let su={step:1,d:{}};
 function vJoin(){
  if(C.me)return vHome();
- if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account, then sign in.</p><p class="mute" style="margin-top:10px">Can't find it? Check your spam folder.</p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
+ if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account.</p><p style="margin-top:8px">Then the Island Youth Network team will check your account. Once you're approved, you'll have full access to the community, talks and members list. This usually takes a day or two.</p><p class="mute" style="margin-top:10px">Can't find it? Check your spam folder.</p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
  const steps=`<div class="wsteps">${[1,2,3].map(n=>`<i class="${n<=su.step?"on":""}"></i>`).join("")}</div>`,d=su.d;
  const top=`<img src="${LOGO_N}" alt="Island Youth Network" style="width:150px;display:block;margin-bottom:18px" class="lg-light">`;
  if(su.step===1)return `<div class="welcome"><form class="wbox card" id="suf" novalidate>${steps}<span class="kick">Step 1 of 3</span><h2 style="font-size:1.6rem;margin-top:6px">Join the Island Youth Network</h2><p class="mute" style="margin-top:4px">Free for young island leaders, wherever your island is.</p>
   <div class="fld"><label for="su-n">Your name</label><input id="su-n" value="${esc(d.name||"")}" autocomplete="name" maxlength="80"></div>
   <div class="fld"><label for="su-i">Your island</label><input id="su-i" value="${esc(d.island||"")}" placeholder="e.g. Árainn Mhór, Montserrat, Fiji" maxlength="80"></div>
   <div class="fld"><label for="su-r">Region</label><select id="su-r">${REGIONS.map(r=>`<option${d.region===r?" selected":""}>${r}</option>`).join("")}</select></div>
-  <div class="fld"><label for="su-a">Age</label><select id="su-a"><option value="">Choose</option>${AGES.map(a=>`<option${d.age_band===a?" selected":""}>${a}</option>`).join("")}</select><span class="mute">Members must be 16 or over.</span></div>
+  <div class="fld"><label for="su-a">Age</label><select id="su-a"><option value="">Choose</option>${AGES.map(a=>`<option${d.age_band===a?" selected":""}>${a}</option>`).join("")}</select><span class="mute">The network is for people aged 18 and over.</span></div>
   <p class="err" id="su-err" role="alert"></p>
   <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px"><a class="btn" href="#home">Cancel</a><button class="btn pri" type="submit">Next</button></div><p class="mute" style="margin-top:16px">Already a member? <a href="#signin">Sign in</a></p></form></div>`;
  if(su.step===2)return `<div class="welcome"><form class="wbox card" id="suf" novalidate>${steps}<span class="kick">Step 2 of 3</span><h2 style="font-size:1.6rem;margin-top:6px">What do you care about?</h2><p class="mute" style="margin-top:4px">Pick a few. We'll suggest talks, courses and opportunities.</p>
@@ -839,13 +842,19 @@ function vJoin(){
  return `<div class="welcome"><form class="wbox card" id="suf" novalidate>${steps}<span class="kick">Step 3 of 3</span><h2 style="font-size:1.6rem;margin-top:6px">Your account</h2>
   <div class="fld"><label for="su-e">Email</label><input id="su-e" type="email" value="${esc(d.email||"")}" autocomplete="email"></div>
   <div class="fld"><label for="su-p">Password</label><input id="su-p" type="password" autocomplete="new-password" minlength="8"><span class="mute">At least 8 characters.</span></div>
-  ${d.age_band==="16–17"?`<div class="banner" style="display:block;margin-top:16px"><b>You're under 18.</b> The Island Youth Network team will contact your parent or guardian for permission before you can post. Until then you can watch talks, learn and browse opportunities.<div class="fld"><label for="su-pe">Parent or guardian's email</label><input id="su-pe" type="email" value="${esc(d.guardian_email||"")}"></div></div>`:""}
+  <div class="fld"><label for="su-why">Why do you want to join?</label><textarea id="su-why" rows="3" maxlength="600" placeholder="Tell us about your island and what you hope to do. A sentence or two is plenty.">${esc(d.join_reason||"")}</textarea><span class="mute">The Island Youth Network team reads this when checking new accounts.</span></div>
   <h3 style="font-size:1.05rem;margin-top:20px">Community guidelines</h3>
-  <ul style="padding-left:20px;margin:8px 0;font-size:.93rem;color:var(--ink2)"><li>Be kind and respectful. Disagree with ideas, not people.</li><li>No phone numbers, addresses or social handles in public channels.</li><li>No private meet-ups arranged through the app.</li><li>Report anything that worries you. The Island Youth Network team reads every report.</li></ul>
+  <ul style="padding-left:20px;margin:8px 0;font-size:.93rem;color:var(--ink2)"><li>Be kind and respectful. Disagree with ideas, not people.</li><li>No phone numbers, addresses or social handles in public channels.</li><li>No private meet-ups arranged through the app.</li><li>No swearing, slurs or explicit content.</li><li>Report anything that worries you. The Island Youth Network team reads every report.</li></ul>
   <label class="ck"><input type="checkbox" id="su-ok"${d.ok?" checked":""}><span>I agree to the community guidelines and to Oileán storing my details to run the network. I can delete my account at any time.</span></label>
   <p class="err" id="su-err" role="alert"></p>
   <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px"><button type="button" class="btn" data-su="2">Back</button><button class="btn sun" type="submit" id="su-go">Join the network</button></div></form></div>`;
 }
+function vPending(){const u=C.pending,first=esc((u.name||"").split(" ")[0]);
+ const declined=u.status==="declined";
+ return `<div class="welcome"><div class="wbox card"><span class="kick">${declined?"Account not approved":"Waiting for approval"}</span><h2 style="font-size:1.6rem;margin-top:8px">${declined?`Sorry, ${first}`:`Thanks for joining, ${first}!`}</h2>
+ ${declined?`<p style="margin-top:8px">The Island Youth Network team wasn't able to approve your account. If you think this is a mistake, contact Oileán at <a href="mailto:info@oilean.ie">info@oilean.ie</a>.</p>`:`<p style="margin-top:8px">The Island Youth Network team checks every new account before giving access to the community, talks and members list. This usually takes a day or two. Sign in again after that to get started.</p>
+ <p class="mute" style="margin-top:10px">In the meantime you can browse opportunities, events and news, and play Island Guesser.</p>`}
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><a class="btn pri" href="#opportunities">Browse opportunities</a><button class="btn" data-signout="1">Sign out</button></div></div></div>`}
 function vSignin(){
  if(C.authView==="newpass")return `<div class="welcome"><form class="wbox card" id="npf"><h2 style="font-size:1.6rem">Choose a new password</h2><div class="fld"><label for="np">New password</label><input id="np" type="password" autocomplete="new-password" minlength="8"></div><p class="err" id="np-err" role="alert"></p><button class="btn pri" type="submit" style="margin-top:12px">Save password</button></form></div>`;
  if(C.me)return vHome();
@@ -913,7 +922,7 @@ function vHome(){
  return `${demoBanner()}<section class="hero fadein"><span class="kick">${esc(u.island)}</span><h1 style="margin-top:8px">Fáilte, ${first}.</h1><p class="lead">${unreadAll()?`${unreadAll()} new message${unreadAll()===1?"":"s"} in the community since you last looked.`:"Here's what's happening across the network."}</p>
   <div class="pills"><div class="pill"><b>${badges}</b><span>badges earned</span></div><div class="pill"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="pill"><b>${C.rsvps.size}</b><span>events you're going to</span></div></div>
   <div class="acts"><a class="btn sun" href="#learn">${IC.play} Watch a talk</a><a class="btn ghost" href="#community">Open community</a></div></section>
- ${u.age_band==="16–17"&&!u.guardian_ok?`<div class="banner" style="margin-top:16px"><span><b>Waiting for permission.</b> The Island Youth Network team will contact your parent or guardian. You can watch talks, learn and browse opportunities in the meantime.</span></div>`:""}
+ 
  ${done<cl.length&&!hideCheck?`<div class="card" style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><span class="kick">Getting started</span><h2 style="font-size:1.25rem;margin-top:6px">${done} of ${cl.length} done</h2></div><button class="linkbtn" data-hidecheck="1">Hide</button></div><div class="prog" style="margin-top:12px"><i style="width:${Math.round(done/cl.length*100)}%"></i></div>
   <div class="check">${cl.map(c=>c[1]?`<div class="done"><i>✓</i><span>${c[0]}</span></div>`:`<a href="${c[2]}"><i></i><span>${c[0]}</span></a>`).join("")}</div></div>`:""}
  <div class="sec-h"><h2>This week</h2></div>
@@ -1008,7 +1017,7 @@ function msgList(cid,empty){
 }
 function composer(ch,ph,teamOnly){
  if(!C.me)return `<div class="lockmsg"><a href="#join">Join the network</a> or <a href="#signin">sign in</a> to take part.</div>`;
- if(!canPost())return `<div class="lockmsg">Posting unlocks once the Island Youth Network team has your parent or guardian's permission. You can still read everything.</div>`;
+ 
  if(teamOnly&&!isTeam())return `<div class="lockmsg">Only the Island Youth Network team posts here. Reply in <a href="#community-general"># General</a>.</div>`;
  return `<form class="compose" id="compose" data-room="${esc(ch)}"><label class="sr" for="ctext">${esc(ph)}</label><textarea id="ctext" rows="1" placeholder="${esc(ph)}" maxlength="1000"></textarea><button class="btn pri" type="submit">Send</button>${isTeam()?`<label class="asteam"><input type="checkbox" id="c-asteam"${ch==="announcements"?" checked":""}> Post as the Island Youth Network team <span class="mute">(untick to post as ${esc(C.me.name.split(" ")[0])})</span></label>`:""}</form>`}
 function vCommunity(c){
@@ -1058,7 +1067,7 @@ function vProfile(){
  return `${demoBanner()}<div class="cover"></div><div class="phead">${av(u.name,"lg",false,u.id)}<div class="pname"><h1>${esc(u.name)}</h1><p class="mute">${esc(u.island)} · ${esc(u.region)}${isTeam()?' · <span class="tag">Island Youth Network team</span>':""}</p></div></div>
  <div class="stats" style="margin-bottom:18px"><div class="stat"><b>${badges}</b><span>badges</span></div><div class="stat"><b>${C.talks.filter(watched).length}</b><span>talks watched</span></div><div class="stat"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="stat"><b>${C.rsvps.size}</b><span>events</span></div></div>
  <div class="grid2"><form class="card" id="pf"><h2 style="font-size:1.2rem">Your profile</h2>
-  <div class="fld"><span class="lbl">Profile photo</span><div class="pphoto">${av(u.name,"lg",false,u.id)}<div>${u.age_band==="16–17"?`<p class="mute">Profile photos are for members aged 18 and over. Your initials are shown instead.</p>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm">${photoOf(u.id)?"Change photo":"Add a photo"}<input type="file" id="pf-photo" accept="image/*" hidden></label>${photoOf(u.id)?`<button type="button" class="btn sm" data-adjphoto="1">Adjust framing</button><button type="button" class="btn sm" data-rmphoto="1">Remove</button>`:""}</div><p class="mute" style="font-size:.84rem;margin-top:6px">Only signed-in members can see it. You choose the framing, and hidden location data is removed before it's uploaded.</p>`}</div></div></div>
+  <div class="fld"><span class="lbl">Profile photo</span><div class="pphoto">${av(u.name,"lg",false,u.id)}<div>${`<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm">${photoOf(u.id)?"Change photo":"Add a photo"}<input type="file" id="pf-photo" accept="image/*" hidden></label>${photoOf(u.id)?`<button type="button" class="btn sm" data-adjphoto="1">Adjust framing</button><button type="button" class="btn sm" data-rmphoto="1">Remove</button>`:""}</div><p class="mute" style="font-size:.84rem;margin-top:6px">Only signed-in members can see it. You choose the framing, and hidden location data is removed before it's uploaded.</p>`}</div></div></div>
   <div class="fld"><label for="pf-n">Name</label><input id="pf-n" value="${esc(u.name)}" maxlength="80"></div>
   <div class="fld"><label for="pf-i">Island</label><input id="pf-i" value="${esc(u.island)}" maxlength="80"></div>
   <div class="fld"><label for="pf-b">About you</label><textarea id="pf-b" rows="3" maxlength="280" placeholder="What you work on, and what you'd like to connect about">${esc(u.bio||"")}</textarea></div>
@@ -1066,7 +1075,7 @@ function vProfile(){
   <label class="ck"><input type="checkbox" id="pf-dir"${u.in_directory?" checked":""}><span>Show me in the Members list (name, island, region, interests and the text above only).</span></label>
   <button class="btn pri" type="submit" style="margin-top:16px">Save profile</button></form>
  <div><div class="card"><h2 style="font-size:1.2rem">Badges</h2><div class="badges" style="margin-top:12px">${[...MODULES.map(m=>[m.t,modPct(m)===100]),...C.talks.map(t=>[t.title.replace(/^Sample talk: /,""),watched(t)])].map(b=>`<span class="badge${b[1]?"":" off"}"><i>${b[1]?"★":"·"}</i>${esc(b[0])}</span>`).join("")}</div></div>
-  <div class="card" style="margin-top:16px"><h2 style="font-size:1.2rem">Account</h2><dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0 0;font-size:.95rem"><dt class="mute">Email</dt><dd style="margin:0">${esc(u.email||"")}</dd><dt class="mute">Age</dt><dd style="margin:0">${esc(u.age_band)}</dd>${u.age_band==="16–17"?`<dt class="mute">Permission</dt><dd style="margin:0">${u.guardian_ok?"Given by parent or guardian":"Waiting for parent or guardian"}</dd>`:""}</dl>
+  <div class="card" style="margin-top:16px"><h2 style="font-size:1.2rem">Account</h2><dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0 0;font-size:.95rem"><dt class="mute">Email</dt><dd style="margin:0">${esc(u.email||"")}</dd><dt class="mute">Age</dt><dd style="margin:0">${esc(u.age_band)}</dd></dl>
   <label class="ck" style="margin-top:14px"><input type="checkbox" id="notif"${store.get("iyn-notify",false)?" checked":""}><span>Notify me about new messages while the app is open in the background.</span></label>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn sm" data-guide="1">Community guidelines</button><button class="btn sm" data-mydata="1">See my data</button><button class="btn sm" data-signout="1">Sign out</button></div>
   ${LIVE?"":`<label class="ck" style="margin-top:18px"><input type="checkbox" id="teamtog"${isTeam()?" checked":""}><span><b>Try the team view (demo)</b><br><span class="mute">See what Oileán staff can do. In the live app this is set in the database.</span></span></label>`}</div></div></div>
@@ -1079,7 +1088,7 @@ function vTeam(){
  <div class="grid2"><form class="card" id="annf"><h3 style="font-size:1.08rem">Post an announcement</h3><div class="fld"><label for="an-t">Message</label><textarea id="an-t" rows="4" maxlength="1000"></textarea></div><label class="ck"><input type="checkbox" id="an-pin"><span>Pin it to the top</span></label><label class="ck"><input type="checkbox" id="an-team" checked><span>Post as the Island Youth Network team (untick to post as yourself)</span></label><button class="btn pri" style="margin-top:12px" type="submit">Post to Announcements</button></form>
  <form class="card" id="evf"><h3 style="font-size:1.08rem">Add an event</h3><div class="fld"><label for="ev-t">Title</label><input id="ev-t"></div><div class="fld"><label for="ev-d">Date</label><input id="ev-d" type="date"></div><div class="fld"><label for="ev-w">Where</label><input id="ev-w" placeholder="Online, or a city"></div><div class="fld"><label for="ev-u">Link (optional)</label><input id="ev-u" type="url" placeholder="https://"></div><div class="fld"><label for="ev-s">Description</label><textarea id="ev-s" rows="2"></textarea></div><button class="btn pri" style="margin-top:12px" type="submit">Add event</button></form></div>
  <div class="grid2" style="margin-top:18px"><div class="card"><h3 style="font-size:1.08rem">Reports to review</h3>${reps.length?reps.map(r=>{const m=all.find(x=>String(x.id)===String(r.message_id));return `<div class="feed"><div class="it" style="border:0;padding:12px 0 0">${av(m?m.author_name:"?")}<div><div class="who">${esc(m?m.author_name:"Message")}${m?`<span># ${esc(m.channel_id)}</span>`:""}</div><div class="txt">${esc(m?m.body:"(message not loaded)")}</div>${r.reason?`<p class="mute">Reason: ${esc(r.reason)}</p>`:""}<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-mod="${esc(r.id)}|removed">Remove message</button><button class="btn sm" data-mod="${esc(r.id)}|kept">Keep</button></div></div></div></div>`}).join(""):`<p class="empty">No reports. All quiet.</p>`}</div>
- <div class="card"><h3 style="font-size:1.08rem">Parent or guardian permission</h3><p class="mute">Members aged 16–17 can post once you have permission from their parent or guardian.</p>${C.awaiting.length?C.awaiting.map(a=>`<div style="padding-top:12px"><b>${esc(a.name)}</b> · ${esc(a.island)}<p class="mute">Guardian: ${esc(a.guardian_email||"not given")}</p><button class="btn sm" data-guard="${esc(a.id)}" style="margin-top:6px">Permission received</button></div>`).join(""):`<p class="empty">No one is waiting.</p>`}</div></div>
+ <div class="card"><h3 style="font-size:1.08rem">New accounts to approve${C.awaiting.length?` (${C.awaiting.length})`:""}</h3><p class="mute">New members can't see the community, talks or members list until the team approves them.</p>${C.awaiting.length?C.awaiting.map(a=>`<div style="padding-top:14px;border-top:1px solid var(--line);margin-top:12px"><b>${esc(a.name)}</b> · ${esc(a.island)} · ${esc(a.region)} · ${esc(a.age_band)}<p class="mute" style="font-size:.88rem">${esc(a.email||"")}${a.email_confirmed===false?" (email not confirmed yet)":""} · joined ${esc(fmtD(a.created_at))}</p>${a.join_reason?`<p style="margin-top:6px;white-space:pre-wrap">“${esc(a.join_reason)}”</p>`:`<p class="mute">No reason given.</p>`}<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm sun" data-review="${esc(a.id)}|approved">Approve</button><button class="btn sm" data-review="${esc(a.id)}|declined">Decline</button></div></div>`).join(""):`<p class="empty">No one is waiting.</p>`}</div></div>
  <div class="grid2" style="margin-top:18px"><div class="card"><h3 style="font-size:1.08rem">Talks</h3><p class="mute">${C.talks.length} in the library${C.talks.some(t=>t.sample)?", including samples to replace":""}.</p><button class="btn sun" data-talkedit="new" style="margin-top:10px">${IC.plus} Add a talk</button></div>
  <div class="card"><h3 style="font-size:1.08rem">Opportunities</h3>${pend.length?`<p class="mute">${pend.length} suggestion${pend.length===1?"":"s"} waiting. They appear at the top of Opportunities with Publish buttons.</p><a class="btn sm" href="#opportunities" style="margin-top:8px">Review</a>`:`<p class="mute">No suggestions waiting.</p>`}<button class="btn pri" data-suggest="1" style="margin-top:10px">Add an opportunity</button></div></div>`;
 }
@@ -1088,7 +1097,7 @@ function vNotFound(){return `<div class="ph"><div><h1>Page not found</h1><p><a h
 /* ============ modals ============ */
 const openModal=h=>{$("mbox").innerHTML=h;$("modal").classList.add("on");const f=$("mbox").querySelector("input,textarea,select,button");if(f)f.focus()};
 const closeModal=()=>$("modal").classList.remove("on");
-function guideModal(){openModal(`<h2 id="mt">Community guidelines</h2><ul><li>Be kind and respectful. Disagree with ideas, not people.</li><li>Keep personal details private: no phone numbers, addresses or social handles in public channels.</li><li>No private meet-ups arranged through the app.</li><li>Members under 18 need a parent or guardian's permission to post.</li><li>Report anything that worries you. The Island Youth Network team reads every report and can remove messages.</li><li>There are no private one-to-one messages, so every conversation is visible to moderators.</li></ul><button class="btn pri" id="mclose">I understand</button>`)}
+function guideModal(){openModal(`<h2 id="mt">Community guidelines</h2><ul><li>Be kind and respectful. Disagree with ideas, not people.</li><li>Keep personal details private: no phone numbers, addresses or social handles in public channels.</li><li>No private meet-ups arranged through the app.</li><li>No swearing, slurs or explicit content. Messages with banned words are blocked automatically.</li><li>The network is for people aged 18 and over.</li><li>Report anything that worries you. The Island Youth Network team reads every report and can remove messages.</li><li>There are no private one-to-one messages, so every conversation is visible to moderators.</li></ul><button class="btn pri" id="mclose">I understand</button>`)}
 function suggestModal(){openModal(`<h2 id="mt">${isTeam()?"Add an opportunity":"Suggest an opportunity"}</h2><form id="sgf" novalidate>
  <div class="fld"><label for="sg-t">Title</label><input id="sg-t" maxlength="160"></div><div class="fld"><label for="sg-o">Who runs it</label><input id="sg-o" maxlength="120"></div>
  <div class="fld"><label for="sg-u">Link to the official page</label><input id="sg-u" type="url" placeholder="https://"></div>
@@ -1293,6 +1302,7 @@ function route(){
  let html,cur=b;
  if(C.loading)html=`<div class="welcome"><div style="text-align:center"><img class="lgn" src="${LOGO_N}" alt="" style="width:160px;opacity:.9"><p class="mute" style="margin-top:12px">Loading…</p></div></div>`;
  else if(C.authView==="newpass")html=vSignin();
+ else if(C.pending&&(b==="join"||b==="signin"||b==="profile")){html=vPending();cur=""}
  else if(b==="join"){html=vJoin();cur=""}
  else if(b==="signin"){html=vSignin();cur=""}
  else if(b==="home")html=vHome();
@@ -1355,7 +1365,7 @@ document.addEventListener("click",async e=>{
  if(el=g("report")){const m=allMsgs().find(x=>String(x.id)===el.dataset.report);if(m)reportModal(m);return}
  if(el=g("rsvp")){const id=el.dataset.rsvp,on=!C.rsvps.has(id);act(()=>B.rsvp(id,on),on?"See you there!":null);return}
  if(el=g("guide")){e.preventDefault();guideModal();return}
- if(el=g("guard")){act(()=>B.approveGuardian(el.dataset.guard),"Permission recorded. They can post now.");return}
+ if(el=g("review")){const [uid2,st]=el.dataset.review.split("|");if(st==="declined"&&!el.dataset.sure){el.dataset.sure=1;el.textContent="Tap again to decline";return}act(()=>B.review(uid2,st),st==="approved"?"Approved. They have full access now.":"Declined.");return}
  if(el=g("mod")){const [rid,action]=el.dataset.mod.split("|");const r=C.reports.find(x=>String(x.id)===rid);if(r)act(()=>B.moderate(r,action),action==="removed"?"Message removed":"Report closed");return}
  if(el=g("mydata")){openModal(`<h2 id="mt">Your data</h2><p class="mute">Everything the app stores about you.</p><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--tint);padding:12px;border-radius:12px;max-height:45vh;overflow:auto">${esc(JSON.stringify({profile:C.me,progress:C.prog,saved_opportunities:[...C.saved],events:[...C.rsvps]},null,2))}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="mclose">Close</button><button class="btn" data-delete="1">Delete my account</button></div>`);return}
  if(el=g("delete")){if(el.dataset.delete==="1"){el.dataset.delete="2";el.textContent="Press again to delete everything";el.classList.add("sun");return}closeModal();act(async()=>{await B.deleteAccount();guest=false;store.set("iyn-guest",false);location.hash="#home"},"Your account and data have been deleted.");return}
@@ -1390,16 +1400,17 @@ document.addEventListener("submit",async e=>{
  if(f.id==="suf"){const d=su.d,err=t=>$("su-err").textContent=t;
   if(su.step===1){d.name=$("su-n").value.trim();d.island=$("su-i").value.trim();d.region=$("su-r").value;d.age_band=$("su-a").value;if(!d.name||!d.island||!d.age_band)return err("Please add your name, island and age.");su.step=2;$("main").innerHTML=vJoin();return}
   if(su.step===2){su.step=3;$("main").innerHTML=vJoin();return}
-  d.email=$("su-e").value.trim();d.password=$("su-p").value;d.ok=$("su-ok").checked;if(d.age_band==="16–17")d.guardian_email=($("su-pe").value||"").trim();
+  d.email=$("su-e").value.trim();d.password=$("su-p").value;d.ok=$("su-ok").checked;d.join_reason=$("su-why").value.trim();
   if(!okEmail(d.email))return err("Please check your email address.");
   if(LIVE&&d.password.length<8)return err("Please choose a password of at least 8 characters.");
-  if(d.age_band==="16–17"&&!okEmail(d.guardian_email||""))return err("Please add a parent or guardian's email.");
+  if(d.join_reason.length<10)return err("Please tell us a little about why you want to join.");
   if(!d.ok)return err("Please agree to the community guidelines to join.");
   $("su-go").disabled=true;const r=await B.signUp({...d,interests:d.interests||[]});$("su-go").disabled=false;
   if(r.error)return err(r.error);
   if(r.confirm){su.done="confirm";$("main").innerHTML=vJoin();return}
+  if(C.pending){su={step:1,d:{}};location.hash="#profile";route();return}
   const first=C.me.name.split(" ")[0];su={step:1,d:{}};location.hash="#home";route();toast(`Welcome to the network, ${first}!`);return}
- if(f.id==="sif"){const r=await B.signIn($("si-e").value.trim(),$("si-p").value);if(r.error){$("si-err").textContent=r.error;return}location.hash="#home";route();toast("Welcome back");return}
+ if(f.id==="sif"){const r=await B.signIn($("si-e").value.trim(),$("si-p").value);if(r.error){$("si-err").textContent=r.error;return}if(C.pending){location.hash="#profile";route();return}location.hash="#home";route();toast("Welcome back");return}
  if(f.id==="npf"){const pw=$("np").value;if(pw.length<8){$("np-err").textContent="Please use at least 8 characters.";return}const r=await B.updatePassword(pw);if(r.error){$("np-err").textContent=r.error;return}C.authView=null;location.hash="#home";route();toast("Password changed");return}
  if(f.id==="compose"){const t=$("ctext").value.trim(),ch=f.dataset.room;if(!t)return;
   if(/(\+?\d[\d\s()-]{7,}\d)|(\S+@\S+\.\S+)/.test(t)&&!f.dataset.warned){f.dataset.warned=1;toast("It looks like your message has a phone number or email. Please keep personal details out of public channels. Press Send again to post anyway.");return}

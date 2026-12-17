@@ -44,7 +44,7 @@ main{max-width:960px;margin:0 auto;padding:18px 14px 80px}
 .item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
 .item .txt{flex:1}
 .item b{display:block;font-weight:700}
-.item .meta{color:var(--mute);font-size:.86rem}
+.item .meta{display:block;color:var(--mute);font-size:.86rem}
 .item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:600px){.item{flex-direction:column}.item .acts{justify-content:flex-start}}
 .tag{display:inline-block;font-size:.74rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--tint);color:var(--ink2);margin-right:4px}
@@ -86,7 +86,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3000)};
 const fmtD=s=>s?new Date(String(s).slice(0,10)+"T12:00:00").toLocaleDateString("en-IE",{day:"numeric",month:"short",year:"numeric"}):"";
 const fmtT=s=>new Date(s).toLocaleString("en-IE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-const friendly=e=>{const m=(e&&e.message)||String(e||"");if(/Invalid login/i.test(m))return"That email and password don't match.";if(/duplicate key/i.test(m))return"There is already one with that name.";if(/check constraint/i.test(m))return"Please check the details: links must start with https://, and latitude and longitude must be real coordinates.";if(/row-level security|permission denied/i.test(m))return"You don't have permission to do that.";if(/mime type|not supported/i.test(m))return"That file type isn't allowed. Use an image (PNG, JPG, WebP, GIF) or a PDF.";if(/exceeded|too large|maximum allowed size/i.test(m))return"That file is too big. The limit is 50 MB.";return m||"Something went wrong."};
+const friendly=e=>{const m=(e&&e.message)||String(e||"");if(/Invalid login/i.test(m))return"That email and password don't match.";if(/duplicate key/i.test(m))return"There is already one with that name.";if(/banned_words_word_check/i.test(m))return"Please use lowercase letters only, with no spaces or symbols.";if(/check constraint/i.test(m))return"Please check the details: links must start with https://, and latitude and longitude must be real coordinates.";if(/row-level security|permission denied/i.test(m))return"You don't have permission to do that.";if(/mime type|not supported/i.test(m))return"That file type isn't allowed. Use an image (PNG, JPG, WebP, GIF) or a PDF.";if(/exceeded|too large|maximum allowed size/i.test(m))return"That file is too big. The limit is 50 MB.";return m||"Something went wrong."};
 let sb=null,me=null,tab="announcements",editing=null,data={};
 
 const KINDS=["Funding","Exchanges and travel","Fellowships and training","Awards","Network"];
@@ -111,11 +111,15 @@ const S={
    {k:"clues",l:"Six clues",t:"lines",req:1,count:6,help:"Exactly six lines, in this order: 1 waters (ocean or sea) · 2 size · 3 people · 4 languages · 5 known for · 6 part of (country)"},
    {k:"lat",l:"Latitude",t:"number",req:1,help:"North is positive, south is negative, e.g. 53.80. Find it on the island's Wikipedia page."},{k:"lon",l:"Longitude",t:"number",req:1,help:"East is positive, west is negative, e.g. -9.99"},
    {k:"link",l:"Learn-more link",t:"url",help:"Shown once a player finishes, e.g. the island's Wikipedia page"},{k:"active",l:"Include in the game",t:"bool",def:true}]},
+ banned_words:{label:"Banned words",one:"banned word",table:"banned_words",order:["word",true],
+  line:r=>[r.word,"",""],
+  help:"Messages, profiles and suggested opportunities containing these words are blocked automatically. Whole words only, so 'class' or 'Scunthorpe' are never blocked. Repeated letters and symbol swaps (f*ck, sh1t, shiiit) are caught too. Add each form you want blocked, e.g. 'swear' and 'swearing'.",
+  fields:[{k:"word",l:"Word",req:1,help:"Lowercase letters only, no spaces"}]},
  news:{label:"News",one:"news item",table:"news",order:["published_on",false],
   line:r=>[r.title,[r.tag,r.source,fmtD(r.published_on)].filter(Boolean).join(" · "),""],img:r=>r.image_url,
   fields:[{k:"title",l:"Headline",req:1},{k:"tag",l:"Label",def:"News",help:"Short label, e.g. Network, EU, COP31"},{k:"summary",l:"Summary",t:"textarea"},{k:"source",l:"Source",def:"Oileán"},{k:"url",l:"Link to the full story",t:"url"},{k:"image_url",l:"Image (optional)",t:"image"},{k:"published_on",l:"Date",t:"date",def:()=>new Date().toISOString().slice(0,10)}]}
 };
-const TABS=[["announcements","Announcements"],["talks","Talks"],["events","Events"],["opportunities","Opportunities"],["news","News"],["islands","Island Guesser"],["front","Front page"],["members","Members"],["files","Files"]];
+const TABS=[["announcements","Announcements"],["talks","Talks"],["events","Events"],["opportunities","Opportunities"],["news","News"],["islands","Island Guesser"],["front","Front page"],["banned_words","Banned words"],["members","Members"],["files","Files"]];
 
 /* ---------- start ---------- */
 async function start(){
@@ -146,6 +150,7 @@ async function load(key){
  if(key==="announcements"){const {data:rows,error}=await sb.from("messages").select("*").eq("channel_id","announcements").order("created_at",{ascending:false}).limit(100);if(error)throw error;data.announcements=rows;return}
  if(key==="front"){const {data:rows,error}=await sb.from("site_settings").select("*");if(error)throw error;data.front={};rows.forEach(r=>data.front[r.key]=r.value);return}
  if(key==="members"){const [p,r]=await Promise.all([sb.from("profiles").select("*").order("created_at",{ascending:false}),sb.from("reports").select("*").eq("status","open")]);if(p.error)throw p.error;data.members=p.data;data.reports=r.data||[];
+  const q=await sb.rpc("review_queue");data.queue=q.data||[];
   data.photos={};const paths=p.data.filter(m=>m.avatar_path).map(m=>m.avatar_path);
   if(paths.length){const {data:u}=await sb.storage.from("avatars").createSignedUrls(paths,3600);const by={};(u||[]).forEach(x=>{if(x.signedUrl)by[x.path]=x.signedUrl});p.data.forEach(m=>{if(by[m.avatar_path])data.photos[m.id]=by[m.avatar_path]})}
   const ids=[...new Set((r.data||[]).map(x=>x.message_id))];data.reported={};for(const id of ids){const {data:m}=await sb.from("messages").select("*").eq("id",id);if(m&&m[0])data.reported[id]=m[0]}return}
@@ -197,6 +202,7 @@ function readForm(key){
   else if(f.t==="number")v=v?+v:null;
   else if(f.t!=="bool"&&v==="")v=null;
   if(f.req&&(v===null||v===""||(Array.isArray(v)&&!v.length)))throw new Error(`Please fill in "${f.l}".`);
+  if(key==="banned_words"&&typeof v==="string")v=v.toLowerCase();
   if(f.count&&v.length!==f.count)throw new Error(`"${f.l}" needs exactly ${f.count} lines. You have ${v.length}.`);
   if((f.t==="url"||f.t==="image")&&v&&!/^https:\/\//.test(v))throw new Error(`"${f.l}" should start with https://`);
   out[f.k]=v}
@@ -225,15 +231,19 @@ function vFront(){
  <div class="formacts"><button class="btn pri" type="submit">Save front page</button></div></form>`;
 }
 /* ---------- members ---------- */
-let mf="all";
+let mf=null;
 function vMembers(){
- let rows=data.members||[];const waiting=rows.filter(m=>m.age_band==="16–17"&&!m.guardian_ok);
- if(mf==="team")rows=rows.filter(m=>m.role==="team");if(mf==="waiting")rows=waiting;
+ const queue=data.queue||[],waiting=queue.filter(m=>m.status==="pending"),declined=queue.filter(m=>m.status==="declined");
+ if(!mf)mf=waiting.length?"waiting":"all";
+ let rows=(data.members||[]).filter(m=>m.status==="approved"||m.role==="team");
+ if(mf==="team")rows=rows.filter(m=>m.role==="team");
  const reps=data.reports||[];
- return `<div class="bar"><h1>Members</h1><span class="seg">${[["all","All ("+(data.members||[]).length+")"],["team","Team"],["waiting","Waiting ("+waiting.length+")"]].map(s=>`<button data-mf="${s[0]}" aria-pressed="${mf===s[0]}">${s[1]}</button>`).join("")}</span></div>
+ return `<div class="bar"><h1>Members</h1><span class="seg">${[["waiting","To approve ("+waiting.length+")"],["all","Members ("+rows.length+")"],["team","Team"]].concat(declined.length?[["declined","Declined ("+declined.length+")"]]:[]).map(s=>`<button data-mf="${s[0]}" aria-pressed="${mf===s[0]}">${s[1]}</button>`).join("")}</span></div>
  ${reps.length?`<div class="card" style="margin-bottom:14px;border-color:#f3c9b8"><h2 style="font-size:1.05rem">Reported messages (${reps.length})</h2>${reps.map(r=>{const m=data.reported[r.message_id];return `<div class="item" style="margin-top:10px"><div class="txt"><b style="font-weight:500">${esc(m?m.body:"(message not found)")}</b><span class="meta">${esc(m?m.author_name+" in # "+m.channel_id:"")}${r.reason?" · Reason: "+esc(r.reason):""}</span></div><div class="acts"><button class="btn sm danger" data-rep="${r.id}|removed|${r.message_id}">Remove message</button><button class="btn sm" data-rep="${r.id}|kept|${r.message_id}">Keep</button></div></div>`}).join("")}</div>`:""}
- <div class="list">${rows.length?rows.map(m=>`<div class="item">${data.photos[m.id]?`<img class="thumb" src="${esc(data.photos[m.id])}" alt="" style="border-radius:50%">`:""}<div class="txt"><b>${esc(m.name)}</b><span class="meta">${esc(m.island)} · ${esc(m.region)} · ${esc(m.age_band)} · joined ${esc(fmtD(m.created_at))}</span><div>${m.role==="team"?'<span class="tag ok">Team</span>':""}${m.age_band==="16–17"?(m.guardian_ok?'<span class="tag">Guardian OK</span>':`<span class="tag warn">Needs guardian permission</span>`):""}${m.in_directory?'<span class="tag">In members list</span>':""}</div>${m.age_band==="16–17"&&!m.guardian_ok&&m.guardian_email?`<span class="meta">Guardian: ${esc(m.guardian_email)}</span>`:""}</div>
-  <div class="acts">${m.age_band==="16–17"&&!m.guardian_ok?`<button class="btn sm sun" data-guard="${m.id}">Permission received</button>`:""}${m.avatar_path?`<button class="btn sm danger" data-rmphoto="${m.id}|${esc(m.avatar_path)}">Remove photo</button>`:""}${m.id!==me.id?`<button class="btn sm" data-role="${m.id}|${m.role==="team"?"member":"team"}">${m.role==="team"?"Remove from team":"Make team member"}</button>`:""}</div></div>`).join(""):`<p class="empty">No one here.</p>`}</div>`;
+ ${mf==="waiting"||mf==="declined"?`<p class="note">New accounts can't see the community, talks or members list until you approve them. Check the email and reason look genuine, and that they're 18 or over.</p><div class="list">${(mf==="waiting"?waiting:declined).length?(mf==="waiting"?waiting:declined).map(a=>`<div class="item"><div class="txt"><b>${esc(a.name)}</b><span class="meta">${esc(a.island)} · ${esc(a.region)} · ${esc(a.age_band)} · signed up ${esc(fmtD(a.created_at))}</span><span class="meta">${esc(a.email)}${a.email_confirmed?"":' · <span class="tag warn">Email not confirmed yet</span>'}</span>${a.join_reason?`<p style="margin:8px 0 0;white-space:pre-wrap">“${esc(a.join_reason)}”</p>`:`<p class="meta" style="margin-top:6px">No reason given.</p>`}${(a.interests||[]).length?`<div style="margin-top:6px">${a.interests.map(i=>`<span class="tag">${esc(i)}</span>`).join("")}</div>`:""}</div>
+  <div class="acts"><button class="btn sm sun" data-approve="${a.id}|approved">Approve</button>${a.status==="pending"?`<button class="btn sm danger" data-approve="${a.id}|declined">Decline</button>`:""}</div></div>`).join(""):`<p class="empty">${mf==="waiting"?"No one is waiting for approval.":"No declined accounts."}</p>`}</div>`:`
+ <div class="list">${rows.length?rows.map(m=>`<div class="item">${data.photos[m.id]?`<img class="thumb" src="${esc(data.photos[m.id])}" alt="" style="border-radius:50%">`:""}<div class="txt"><b>${esc(m.name)}</b><span class="meta">${esc(m.island)} · ${esc(m.region)} · ${esc(m.age_band)} · joined ${esc(fmtD(m.created_at))}</span><div>${m.role==="team"?'<span class="tag ok">Team</span>':""}${m.in_directory?'<span class="tag">In members list</span>':""}</div></div>
+  <div class="acts">${m.avatar_path?`<button class="btn sm danger" data-rmphoto="${m.id}|${esc(m.avatar_path)}">Remove photo</button>`:""}${m.id!==me.id?`<button class="btn sm" data-role="${m.id}|${m.role==="team"?"member":"team"}">${m.role==="team"?"Remove from team":"Make team member"}</button>`:""}</div></div>`).join(""):`<p class="empty">No one here.</p>`}</div>`}`;
 }
 /* ---------- files ---------- */
 function vFiles(){
@@ -258,7 +268,7 @@ document.addEventListener("click",async e=>{
  if(el=g("pin")){const [id,v]=el.dataset.pin.split("|");run(async()=>{const {error}=await sb.from("messages").update({pinned:v==="1"}).eq("id",id);if(error)throw error},v==="1"?"Pinned":"Unpinned");return}
  if(el=g("delmsg")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.from("messages").delete().eq("id",el.dataset.delmsg);if(error)throw error},"Deleted");return}
  if(el=g("mf")){mf=el.dataset.mf;$("main").innerHTML=vMembers();return}
- if(el=g("guard")){run(async()=>{const {error}=await sb.from("profiles").update({guardian_ok:true}).eq("id",el.dataset.guard);if(error)throw error},"Permission recorded. They can post now.");return}
+ if(el=g("approve")){const [id,st]=el.dataset.approve.split("|");if(st==="declined"&&!confirmed(el))return;run(async()=>{const {error}=await sb.from("profiles").update({status:st}).eq("id",id);if(error)throw error},st==="approved"?"Approved. They have full access now.":"Declined.");return}
  if(el=g("role")){if(!confirmed(el))return;const [id,role]=el.dataset.role.split("|");run(async()=>{const {error}=await sb.from("profiles").update({role}).eq("id",id);if(error)throw error},role==="team"?"Added to the team":"Removed from the team");return}
  if(el=g("rep")){const [rid,action,mid]=el.dataset.rep.split("|");run(async()=>{if(action==="removed"){const {error}=await sb.from("messages").update({removed:true}).eq("id",mid);if(error)throw error}const {error}=await sb.from("reports").update({status:action}).eq("id",rid);if(error)throw error},action==="removed"?"Message removed":"Report closed");return}
  if(el=g("rmphoto")){if(!confirmed(el))return;const [id,path]=el.dataset.rmphoto.split("|");run(async()=>{const {error}=await sb.from("profiles").update({avatar_path:null}).eq("id",id);if(error)throw error;await sb.storage.from("avatars").remove([path,path.replace(/\.jpg$/,"-src.jpg")])},"Photo removed");return}
