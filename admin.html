@@ -207,9 +207,9 @@ function readForm(key){
 function vAnn(){
  const rows=data.announcements||[];
  return `<div class="bar"><h1>Announcements</h1></div>
- <form class="card" id="af"><div class="fld" style="margin-top:0"><label for="at">New announcement</label><textarea id="at" maxlength="1000" placeholder="Posted to # Announcements for every member"></textarea></div><label class="ck"><input type="checkbox" id="ap"> Pin it to the top</label><div class="formacts"><button class="btn pri" type="submit">Post</button></div></form>
+ <form class="card" id="af"><div class="fld" style="margin-top:0"><label for="at">New announcement</label><textarea id="at" maxlength="1000" placeholder="Posted to # Announcements for every member"></textarea></div><label class="ck"><input type="checkbox" id="ap"> Pin it to the top</label><label class="ck"><input type="checkbox" id="ateam" checked> Post as the Island Youth Network team (untick to post as yourself)</label><div class="formacts"><button class="btn pri" type="submit">Post</button></div></form>
  <h2 style="font-size:1.05rem;margin:22px 0 10px">Posted</h2>
- <div class="list">${rows.length?rows.map(m=>`<div class="item"><div class="txt"><b style="font-weight:500;white-space:pre-wrap">${esc(m.body)}</b><span class="meta">${esc(m.author_name)} · ${esc(fmtT(m.created_at))}</span><div>${m.pinned?'<span class="tag ok">Pinned</span>':""}${m.removed?'<span class="tag">Hidden</span>':""}</div></div><div class="acts"><button class="btn sm" data-pin="${m.id}|${m.pinned?0:1}">${m.pinned?"Unpin":"Pin"}</button><button class="btn sm danger" data-delmsg="${m.id}">Delete</button></div></div>`).join(""):`<p class="empty">No announcements yet.</p>`}</div>`;
+ <div class="list">${rows.length?rows.map(m=>`<div class="item"><div class="txt"><b style="font-weight:500;white-space:pre-wrap">${esc(m.body)}</b><span class="meta">${m.author_team?"Island Youth Network team":esc(m.author_name)} · ${esc(fmtT(m.created_at))}</span><div>${m.pinned?'<span class="tag ok">Pinned</span>':""}${m.removed?'<span class="tag">Hidden</span>':""}</div></div><div class="acts"><button class="btn sm" data-pin="${m.id}|${m.pinned?0:1}">${m.pinned?"Unpin":"Pin"}</button><button class="btn sm danger" data-delmsg="${m.id}">Delete</button></div></div>`).join(""):`<p class="empty">No announcements yet.</p>`}</div>`;
 }
 /* ---------- front page ---------- */
 function vFront(){
@@ -277,7 +277,7 @@ document.addEventListener("submit",async e=>{
  if(f.id==="ef"){let row;try{row=readForm(tab)}catch(x){$("eerr").textContent=x.message;return}
   const s=S[tab];const btn=f.querySelector("[type=submit]");btn.disabled=true;
   try{const r=editing==="new"?await sb.from(s.table).insert(row):await sb.from(s.table).update(row).eq("id",editing);if(r.error)throw r.error;editing=null;toast("Saved. It's live on the site now.");await render()}catch(x){btn.disabled=false;$("eerr").textContent=friendly(x)}return}
- if(f.id==="af"){const body=$("at").value.trim();if(!body)return;run(async()=>{const {error}=await sb.from("messages").insert({channel_id:"announcements",body,pinned:$("ap").checked,user_id:me.id,author_name:me.name,author_island:me.island});if(error)throw error},"Posted to Announcements");return}
+ if(f.id==="af"){const body=$("at").value.trim();if(!body)return;run(async()=>{const {error}=await sb.from("messages").insert({channel_id:"announcements",body,pinned:$("ap").checked,author_team:$("ateam").checked,user_id:me.id,author_name:me.name,author_island:me.island});if(error)throw error},"Posted to Announcements");return}
  if(f.id==="ff"){const hero={kicker:$("hk").value.trim(),title:$("ht").value.trim(),lead:$("hl").value.trim()};
   const items=[0,1,2,3].map(i=>({n:$("sn"+i).value.trim(),label:$("sl"+i).value.trim()})).filter(x=>x.n||x.label);
   if(!hero.title){toast("Please keep a headline.");return}

@@ -780,3 +780,23 @@ create policy "replace own photo" on storage.objects for update to authenticated
   with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select public.can_have_photo()));
 create policy "delete own photo or team" on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_team())));
+
+
+-- Team members can post as themselves (with an "IYN team" tag) or as the Island Youth Network team.
+alter table public.messages add column if not exists author_staff boolean not null default false;
+update public.messages set author_staff = true where author_team;
+create or replace function public.stamp_message() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  new.user_id := auth.uid();
+  new.author_name := p.name;
+  new.author_island := p.island;
+  new.author_staff := (p.role = 'team');
+  new.author_team := (p.role = 'team') and coalesce(new.author_team, false);
+  new.pinned := new.pinned and p.role = 'team';
+  new.removed := false;
+  return new;
+end $$;
+revoke execute on function public.stamp_message() from public, anon, authenticated;
