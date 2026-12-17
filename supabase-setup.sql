@@ -985,3 +985,624 @@ insert into public.banned_words (word) values
  ('nigger'),('niggers'),('nigga'),('niggas'),('faggot'),('faggots'),('dyke'),('tranny'),('trannies'),('retard'),('retards'),('retarded'),
  ('paki'),('pakis'),('kike'),('spic'),('wetback'),('gook'),('chink'),('coon'),('raghead'),('towelhead'),('gyppo'),('pikey'),('knacker')
 on conflict (word) do nothing;
+
+
+-- Islanders only: sign-up asks whether you're from an island, the island is checked against a list,
+-- recognised islanders are approved automatically when they confirm their email, everyone else waits for the team.
+
+create table if not exists public.known_islands (
+  id         bigint generated always as identity primary key,
+  name       text not null unique check (char_length(name) between 1 and 80),
+  country    text not null default '',
+  aliases    text[] not null default '{}',
+  counts     boolean not null default true,   -- false = listed, but sent to the team instead of auto-approved
+  created_at timestamptz not null default now()
+);
+alter table public.known_islands enable row level security;
+drop policy if exists "team reads islands list" on public.known_islands;
+create policy "team reads islands list" on public.known_islands for select to authenticated using ((select public.is_team()));
+drop policy if exists "team adds islands list" on public.known_islands;
+create policy "team adds islands list" on public.known_islands for insert to authenticated with check ((select public.is_team()));
+drop policy if exists "team edits islands list" on public.known_islands;
+create policy "team edits islands list" on public.known_islands for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+drop policy if exists "team deletes islands list" on public.known_islands;
+create policy "team deletes islands list" on public.known_islands for delete to authenticated using ((select public.is_team()));
+grant select, insert, update, delete on public.known_islands to authenticated;
+
+alter table public.profiles add column if not exists country text check (country is null or char_length(country) <= 80);
+alter table public.profiles add column if not exists from_island text check (from_island is null or from_island in ('lives', 'from'));
+alter table public.profiles add column if not exists island_check text check (island_check is null or island_check in ('recognised', 'mainland', 'unrecognised'));
+alter table public.profiles add column if not exists auto_approved boolean not null default false;
+
+-- "Inis Oírr", "inis oirr", "Isle of Inis Oírr" and "Inis Oírr Island" all become "inis oirr".
+create or replace function public.norm_island(t text) returns text
+language sql immutable set search_path = '' as $$
+  select btrim(regexp_replace(regexp_replace(regexp_replace(
+    regexp_replace(translate(lower(coalesce(t, '')),
+      'áàâäãåāéèêëēíìîïīóòôöõøōúùûüūçñýÿŵŷ', 'aaaaaaaeeeeeiiiiiooooooouuuuucnyywy'),
+      '[ʻ''’`]', '', 'g'),
+    '[^a-z0-9]+', ' ', 'g'),
+    '^(the |isle of |island of |isla de |ile de |ile d |ilha de |isola di |oilean )', ''),
+    '( island| islands| isle| isles| is)$', '')) $$;
+
+-- recognised, mainland (listed but not auto-approved) or unrecognised. Checks each part of "Achill, Mayo".
+create or replace function public.island_status(p_island text) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare part text; n text; best text := 'unrecognised'; hit boolean;
+begin
+  for part in select x from regexp_split_to_table(coalesce(p_island, ''), '\s*(,|/|;|\(|\)|\s-\s|\s+and\s+)\s*') x loop
+    n := public.norm_island(part);
+    continue when n = '';
+    select k.counts into hit from public.known_islands k
+     where public.norm_island(k.name) = n or exists (select 1 from unnest(k.aliases) a where public.norm_island(a) = n)
+     order by k.counts desc limit 1;
+    if hit is true then return 'recognised'; end if;
+    if hit is false then best := 'mainland'; end if;
+  end loop;
+  return best;
+end $$;
+revoke execute on function public.island_status(text) from public;
+grant execute on function public.island_status(text) to anon, authenticated;
+
+-- Names for the island box at sign-up (recognised islands only, no other details).
+create or replace function public.island_names() returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(name order by name), '{}') from public.known_islands where counts $$;
+grant execute on function public.island_names() to anon, authenticated;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb); chk text; ok boolean;
+begin
+  if m->>'age_band' = '16–17' then raise exception 'The Island Youth Network is for people aged 18 and over.'; end if;
+  if coalesce(m->>'from_island', '') not in ('lives', 'from') then
+    raise exception 'The Island Youth Network is only for people from island communities.';
+  end if;
+  chk := public.island_status(m->>'island');
+  ok := chk = 'recognised' and new.email_confirmed_at is not null;
+  insert into public.profiles (id, name, island, region, age_band, interests, join_reason, country, from_island, island_check, status, auto_approved)
+  values (new.id,
+          coalesce(nullif(m->>'name',''), 'New member'),
+          coalesce(nullif(m->>'island',''), 'Unknown'),
+          coalesce(nullif(m->>'region',''), 'Other'),
+          coalesce(nullif(m->>'age_band',''), '18–24'),
+          coalesce(array(select jsonb_array_elements_text(m->'interests')), '{}'),
+          left(nullif(m->>'join_reason',''), 600),
+          left(nullif(m->>'country',''), 80),
+          m->>'from_island',
+          chk,
+          case when ok then 'approved' else 'pending' end,
+          ok);
+  return new;
+end $$;
+
+-- When someone confirms their email: approve them straight away if their island is recognised.
+create or replace function public.auto_approve_on_confirm() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.email_confirmed_at is null and new.email_confirmed_at is not null then
+    perform set_config('iyn.system', 'on', true);
+    update public.profiles set status = 'approved', auto_approved = true, reviewed_at = now()
+     where id = new.id and status = 'pending' and island_check = 'recognised';
+    perform set_config('iyn.system', 'off', true);
+  end if;
+  return new;
+end $$;
+revoke execute on function public.auto_approve_on_confirm() from public, anon, authenticated;
+drop trigger if exists auto_approve_on_confirm on auth.users;
+create trigger auto_approve_on_confirm after update of email_confirmed_at on auth.users
+  for each row execute function public.auto_approve_on_confirm();
+
+-- Members can't change their own approval or island check; the automatic approval above can.
+create or replace function public.protect_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('iyn.system', true), '') = 'on' then return new; end if;
+  if auth.uid() is not null and not public.is_team() then
+    new.role := old.role;
+    new.guardian_ok := old.guardian_ok;
+    new.age_band := old.age_band;
+    new.status := old.status;
+    new.reviewed_at := old.reviewed_at;
+    new.island_check := old.island_check;
+    new.auto_approved := old.auto_approved;
+    new.from_island := old.from_island;
+    if new.avatar_path is distinct from old.avatar_path and new.avatar_path is not null
+       and split_part(new.avatar_path, '/', 1) <> auth.uid()::text then
+      raise exception 'Not your photo.';
+    end if;
+  elsif auth.uid() is not null then
+    if new.status is distinct from old.status then new.reviewed_at := now(); end if;
+    if new.avatar_path is distinct from old.avatar_path and new.avatar_path is not null
+       and split_part(new.avatar_path, '/', 1) <> new.id::text then
+      raise exception 'Not this member''s photo.';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.protect_profile() from public, anon, authenticated;
+
+-- The team's review list now includes the island check, and recent automatic approvals for spot checks.
+drop function if exists public.review_queue();
+create or replace function public.review_queue()
+returns table (id uuid, email text, email_confirmed boolean, name text, island text, country text, region text, age_band text,
+               interests text[], join_reason text, from_island text, island_check text, auto_approved boolean,
+               status text, created_at timestamptz)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.is_team() then raise exception 'Team only'; end if;
+  return query select p.id, u.email::text, u.email_confirmed_at is not null, p.name, p.island, p.country, p.region, p.age_band,
+                      p.interests, p.join_reason, p.from_island, p.island_check, p.auto_approved, p.status, p.created_at
+                 from public.profiles p join auth.users u on u.id = p.id
+                where p.status <> 'approved' or (p.auto_approved and p.created_at > now() - interval '30 days')
+                order by (p.status = 'pending') desc, p.created_at desc;
+end $$;
+revoke execute on function public.review_queue() from public, anon;
+grant execute on function public.review_queue() to authenticated;
+
+
+-- Recognised islands (auto-approval list). Mainland Ireland and Great Britain are listed but don't count yet.
+insert into public.known_islands (name, country, aliases, counts) values
+('Inis Mór','Ireland',array['Inishmore','Inis Mor','Árainn','Aran Islands','Oileáin Árann']::text[],true),
+('Inis Meáin','Ireland',array['Inishmaan','Inis Meain']::text[],true),
+('Inis Oírr','Ireland',array['Inisheer','Inis Oirr','Inis Thiar']::text[],true),
+('Achill Island','Ireland',array['Achill','Acaill']::text[],true),
+('Clare Island','Ireland',array['Oileán Chliara']::text[],true),
+('Inishturk','Ireland',array['Inis Toirc']::text[],true),
+('Inishbofin','Ireland',array['Inis Bó Finne','Inis Bo Finne']::text[],true),
+('Inishbiggle','Ireland',array['Inis Bigil']::text[],true),
+('Árainn Mhór','Ireland',array['Arranmore','Aran Island','Arainn Mhor']::text[],true),
+('Tory Island','Ireland',array['Toraigh','Tory']::text[],true),
+('Gola Island','Ireland',array['Gabhla','Gola']::text[],true),
+('Inishfree','Ireland',array['Inis Fraoigh']::text[],true),
+('Owey Island','Ireland',array['Uaigh']::text[],true),
+('Cruit Island','Ireland',array['An Chruit']::text[],true),
+('Lettermore','Ireland',array['Leitir Móir']::text[],true),
+('Gorumna','Ireland',array['Garmna','Gorumna Island']::text[],true),
+('Lettermullan','Ireland',array['Leitir Mealláin']::text[],true),
+('Inis Treabhair','Ireland',array[]::text[],true),
+('Mweenish','Ireland',array['Maínis']::text[],true),
+('Inishlyre','Ireland',array[]::text[],true),
+('Collanmore','Ireland',array[]::text[],true),
+('Inishcuttle','Ireland',array[]::text[],true),
+('Coney Island Sligo','Ireland',array[]::text[],true),
+('Valentia Island','Ireland',array['Valentia','Dairbhre']::text[],true),
+('Cape Clear Island','Ireland',array['Cape Clear','Oileán Chléire','Clear Island']::text[],true),
+('Sherkin Island','Ireland',array['Sherkin','Inis Arcáin']::text[],true),
+('Heir Island','Ireland',array['Inis Uí Drisceoil','Hare Island']::text[],true),
+('Long Island Cork','Ireland',array[]::text[],true),
+('Bere Island','Ireland',array['Oileán Béarra','Bere']::text[],true),
+('Whiddy Island','Ireland',array['Whiddy','Faoide']::text[],true),
+('Dursey Island','Ireland',array['Dursey','Oileán Baoi']::text[],true),
+('Spike Island','Ireland',array[]::text[],true),
+('Lambay Island','Ireland',array['Lambay']::text[],true),
+('Rathlin Island','Northern Ireland',array['Rathlin','Reachlainn']::text[],true),
+('Lewis and Harris','Scotland',array['Lewis','Harris','Isle of Lewis','Isle of Harris','Leòdhas','Na Hearadh','Western Isles','Outer Hebrides','Na h-Eileanan Siar']::text[],true),
+('North Uist','Scotland',array['Uibhist a Tuath']::text[],true),
+('South Uist','Scotland',array['Uibhist a Deas']::text[],true),
+('Benbecula','Scotland',array['Beinn nam Fadhla']::text[],true),
+('Barra','Scotland',array['Barraigh']::text[],true),
+('Vatersay','Scotland',array[]::text[],true),
+('Eriskay','Scotland',array['Èirisgeigh']::text[],true),
+('Berneray','Scotland',array[]::text[],true),
+('Grimsay','Scotland',array[]::text[],true),
+('Scalpay','Scotland',array[]::text[],true),
+('Great Bernera','Scotland',array[]::text[],true),
+('Isle of Skye','Scotland',array['Skye','An t-Eilean Sgitheanach']::text[],true),
+('Raasay','Scotland',array[]::text[],true),
+('Eigg','Scotland',array[]::text[],true),
+('Rùm','Scotland',array['Rum']::text[],true),
+('Muck','Scotland',array[]::text[],true),
+('Canna','Scotland',array[]::text[],true),
+('Coll','Scotland',array[]::text[],true),
+('Tiree','Scotland',array[]::text[],true),
+('Isle of Mull','Scotland',array['Mull']::text[],true),
+('Iona','Scotland',array[]::text[],true),
+('Ulva','Scotland',array[]::text[],true),
+('Lismore','Scotland',array[]::text[],true),
+('Kerrera','Scotland',array[]::text[],true),
+('Luing','Scotland',array[]::text[],true),
+('Seil','Scotland',array[]::text[],true),
+('Easdale','Scotland',array[]::text[],true),
+('Islay','Scotland',array['Ìle']::text[],true),
+('Jura','Scotland',array[]::text[],true),
+('Colonsay','Scotland',array[]::text[],true),
+('Gigha','Scotland',array[]::text[],true),
+('Isle of Arran','Scotland',array['Arran']::text[],true),
+('Isle of Bute','Scotland',array['Bute']::text[],true),
+('Great Cumbrae','Scotland',array['Cumbrae','Millport']::text[],true),
+('Orkney','Scotland',array['Orkney Islands','Mainland Orkney']::text[],true),
+('Hoy','Scotland',array[]::text[],true),
+('Westray','Scotland',array[]::text[],true),
+('Papa Westray','Scotland',array[]::text[],true),
+('Sanday','Scotland',array[]::text[],true),
+('Stronsay','Scotland',array[]::text[],true),
+('Eday','Scotland',array[]::text[],true),
+('Rousay','Scotland',array[]::text[],true),
+('Shapinsay','Scotland',array[]::text[],true),
+('North Ronaldsay','Scotland',array[]::text[],true),
+('South Ronaldsay','Scotland',array[]::text[],true),
+('Flotta','Scotland',array[]::text[],true),
+('Shetland','Scotland',array['Shetland Islands','Mainland Shetland']::text[],true),
+('Yell','Scotland',array[]::text[],true),
+('Unst','Scotland',array[]::text[],true),
+('Fetlar','Scotland',array[]::text[],true),
+('Whalsay','Scotland',array[]::text[],true),
+('Bressay','Scotland',array[]::text[],true),
+('Fair Isle','Scotland',array[]::text[],true),
+('Foula','Scotland',array[]::text[],true),
+('Papa Stour','Scotland',array[]::text[],true),
+('Out Skerries','Scotland',array[]::text[],true),
+('Burra','Scotland',array[]::text[],true),
+('Trondra','Scotland',array[]::text[],true),
+('Anglesey','Wales',array['Ynys Môn','Ynys Mon']::text[],true),
+('Bardsey Island','Wales',array['Ynys Enlli']::text[],true),
+('Caldey Island','Wales',array['Ynys Bŷr']::text[],true),
+('Isle of Wight','England',array[]::text[],true),
+('Isles of Scilly','England',array['Scilly']::text[],true),
+('St Mary''s','England',array[]::text[],true),
+('Tresco','England',array[]::text[],true),
+('St Martin''s','England',array[]::text[],true),
+('Bryher','England',array[]::text[],true),
+('St Agnes','England',array[]::text[],true),
+('Lundy','England',array[]::text[],true),
+('Lindisfarne','England',array['Holy Island']::text[],true),
+('Isle of Man','Isle of Man',array['Mann','Ellan Vannin']::text[],true),
+('Jersey','Jersey',array[]::text[],true),
+('Guernsey','Guernsey',array[]::text[],true),
+('Alderney','Guernsey',array[]::text[],true),
+('Sark','Guernsey',array[]::text[],true),
+('Herm','Guernsey',array[]::text[],true),
+('Faroe Islands','Faroe Islands',array['Faroes','Føroyar','Streymoy','Eysturoy','Vágar','Suðuroy','Sandoy','Borðoy']::text[],true),
+('Iceland','Iceland',array['Ísland']::text[],true),
+('Heimaey','Iceland',array['Westman Islands','Vestmannaeyjar']::text[],true),
+('Grímsey','Iceland',array['Grimsey']::text[],true),
+('Åland','Finland',array['Aland','Åland Islands','Ahvenanmaa']::text[],true),
+('Hailuoto','Finland',array[]::text[],true),
+('Gotland','Sweden',array[]::text[],true),
+('Öland','Sweden',array['Oland']::text[],true),
+('Orust','Sweden',array[]::text[],true),
+('Tjörn','Sweden',array['Tjorn']::text[],true),
+('Ven','Sweden',array[]::text[],true),
+('Bornholm','Denmark',array[]::text[],true),
+('Ærø','Denmark',array['Aero']::text[],true),
+('Samsø','Denmark',array['Samso']::text[],true),
+('Fanø','Denmark',array['Fano']::text[],true),
+('Læsø','Denmark',array['Laeso']::text[],true),
+('Anholt','Denmark',array[]::text[],true),
+('Greenland','Greenland',array['Kalaallit Nunaat']::text[],true),
+('Lofoten','Norway',array['Lofoten Islands']::text[],true),
+('Vesterålen','Norway',array['Vesteralen']::text[],true),
+('Senja','Norway',array[]::text[],true),
+('Svalbard','Norway',array['Spitsbergen']::text[],true),
+('Saaremaa','Estonia',array[]::text[],true),
+('Hiiumaa','Estonia',array[]::text[],true),
+('Muhu','Estonia',array[]::text[],true),
+('Kihnu','Estonia',array[]::text[],true),
+('Ruhnu','Estonia',array[]::text[],true),
+('Rügen','Germany',array['Rugen']::text[],true),
+('Usedom','Germany',array[]::text[],true),
+('Fehmarn','Germany',array[]::text[],true),
+('Sylt','Germany',array[]::text[],true),
+('Föhr','Germany',array['Fohr']::text[],true),
+('Amrum','Germany',array[]::text[],true),
+('Pellworm','Germany',array[]::text[],true),
+('Helgoland','Germany',array['Heligoland']::text[],true),
+('Norderney','Germany',array[]::text[],true),
+('Borkum','Germany',array[]::text[],true),
+('Juist','Germany',array[]::text[],true),
+('Langeoog','Germany',array[]::text[],true),
+('Spiekeroog','Germany',array[]::text[],true),
+('Wangerooge','Germany',array[]::text[],true),
+('Baltrum','Germany',array[]::text[],true),
+('Texel','Netherlands',array[]::text[],true),
+('Vlieland','Netherlands',array[]::text[],true),
+('Terschelling','Netherlands',array[]::text[],true),
+('Ameland','Netherlands',array[]::text[],true),
+('Schiermonnikoog','Netherlands',array[]::text[],true),
+('Corsica','France',array['Corse']::text[],true),
+('Belle-Île','France',array['Belle-Ile','Belle Ile en Mer']::text[],true),
+('Île de Ré','France',array['Ile de Re']::text[],true),
+('Île d''Oléron','France',array['Oleron','Ile d''Oleron']::text[],true),
+('Ouessant','France',array['Ushant']::text[],true),
+('Île de Sein','France',array['Sein']::text[],true),
+('Île de Batz','France',array['Batz']::text[],true),
+('Île d''Yeu','France',array['Yeu']::text[],true),
+('Noirmoutier','France',array[]::text[],true),
+('Groix','France',array[]::text[],true),
+('Bréhat','France',array['Brehat']::text[],true),
+('Molène','France',array['Molene']::text[],true),
+('Houat','France',array[]::text[],true),
+('Hoëdic','France',array['Hoedic']::text[],true),
+('Porquerolles','France',array[]::text[],true),
+('Port-Cros','France',array[]::text[],true),
+('Réunion','France',array['Reunion','La Réunion']::text[],true),
+('Martinique','France',array['Matinik']::text[],true),
+('Guadeloupe','France',array['Basse-Terre','Grande-Terre']::text[],true),
+('Marie-Galante','France',array[]::text[],true),
+('Les Saintes','France',array[]::text[],true),
+('La Désirade','France',array[]::text[],true),
+('Mayotte','France',array['Maore']::text[],true),
+('Saint-Martin','France',array['Saint Martin']::text[],true),
+('Saint-Barthélemy','France',array['St Barts','Saint Barthelemy']::text[],true),
+('Saint Pierre and Miquelon','France',array['Saint-Pierre-et-Miquelon']::text[],true),
+('New Caledonia','France',array['Nouvelle-Calédonie','Grande Terre','Lifou','Maré','Ouvéa','Isle of Pines']::text[],true),
+('French Polynesia','France',array['Polynésie française','Tahiti','Moorea','Bora Bora','Raiatea','Huahine','Marquesas','Nuku Hiva','Tuamotu','Austral Islands','Rangiroa']::text[],true),
+('Wallis and Futuna','France',array['Wallis','Futuna','Uvea']::text[],true),
+('Mallorca','Spain',array['Majorca']::text[],true),
+('Menorca','Spain',array['Minorca']::text[],true),
+('Ibiza','Spain',array['Eivissa']::text[],true),
+('Formentera','Spain',array[]::text[],true),
+('Cabrera','Spain',array[]::text[],true),
+('Tenerife','Spain',array[]::text[],true),
+('Gran Canaria','Spain',array[]::text[],true),
+('Lanzarote','Spain',array[]::text[],true),
+('Fuerteventura','Spain',array[]::text[],true),
+('La Palma','Spain',array[]::text[],true),
+('La Gomera','Spain',array[]::text[],true),
+('El Hierro','Spain',array[]::text[],true),
+('La Graciosa','Spain',array[]::text[],true),
+('Canary Islands','Spain',array['Canarias','Islas Canarias']::text[],true),
+('Balearic Islands','Spain',array['Illes Balears','Islas Baleares']::text[],true),
+('Madeira','Portugal',array[]::text[],true),
+('Porto Santo','Portugal',array[]::text[],true),
+('Azores','Portugal',array['Açores','Acores']::text[],true),
+('São Miguel','Portugal',array['Sao Miguel']::text[],true),
+('Terceira','Portugal',array[]::text[],true),
+('Faial','Portugal',array[]::text[],true),
+('Pico','Portugal',array[]::text[],true),
+('São Jorge','Portugal',array['Sao Jorge']::text[],true),
+('Graciosa','Portugal',array[]::text[],true),
+('Flores','Portugal',array[]::text[],true),
+('Corvo','Portugal',array[]::text[],true),
+('Santa Maria','Portugal',array[]::text[],true),
+('Sicily','Italy',array['Sicilia']::text[],true),
+('Sardinia','Italy',array['Sardegna']::text[],true),
+('Elba','Italy',array[]::text[],true),
+('Capri','Italy',array[]::text[],true),
+('Ischia','Italy',array[]::text[],true),
+('Procida','Italy',array[]::text[],true),
+('Lampedusa','Italy',array[]::text[],true),
+('Linosa','Italy',array[]::text[],true),
+('Pantelleria','Italy',array[]::text[],true),
+('Lipari','Italy',array['Aeolian Islands','Isole Eolie']::text[],true),
+('Salina','Italy',array[]::text[],true),
+('Vulcano','Italy',array[]::text[],true),
+('Stromboli','Italy',array[]::text[],true),
+('Panarea','Italy',array[]::text[],true),
+('Filicudi','Italy',array[]::text[],true),
+('Alicudi','Italy',array[]::text[],true),
+('Favignana','Italy',array['Egadi Islands']::text[],true),
+('Levanzo','Italy',array[]::text[],true),
+('Marettimo','Italy',array[]::text[],true),
+('Ustica','Italy',array[]::text[],true),
+('Giglio','Italy',array['Isola del Giglio']::text[],true),
+('Capraia','Italy',array[]::text[],true),
+('La Maddalena','Italy',array[]::text[],true),
+('San Pietro','Italy',array['Carloforte']::text[],true),
+('Sant''Antioco','Italy',array[]::text[],true),
+('Ponza','Italy',array[]::text[],true),
+('Ventotene','Italy',array[]::text[],true),
+('Tremiti','Italy',array['Tremiti Islands']::text[],true),
+('Crete','Greece',array['Kriti']::text[],true),
+('Rhodes','Greece',array['Rodos']::text[],true),
+('Lesbos','Greece',array['Lesvos']::text[],true),
+('Chios','Greece',array[]::text[],true),
+('Samos','Greece',array[]::text[],true),
+('Kos','Greece',array[]::text[],true),
+('Corfu','Greece',array['Kerkyra']::text[],true),
+('Kefalonia','Greece',array['Cephalonia']::text[],true),
+('Zakynthos','Greece',array['Zante']::text[],true),
+('Lefkada','Greece',array[]::text[],true),
+('Ithaca','Greece',array['Ithaki']::text[],true),
+('Euboea','Greece',array['Evia']::text[],true),
+('Naxos','Greece',array[]::text[],true),
+('Paros','Greece',array[]::text[],true),
+('Antiparos','Greece',array[]::text[],true),
+('Santorini','Greece',array['Thira']::text[],true),
+('Mykonos','Greece',array[]::text[],true),
+('Syros','Greece',array[]::text[],true),
+('Tinos','Greece',array[]::text[],true),
+('Andros','Greece',array[]::text[],true),
+('Milos','Greece',array[]::text[],true),
+('Ios','Greece',array[]::text[],true),
+('Amorgos','Greece',array[]::text[],true),
+('Sifnos','Greece',array[]::text[],true),
+('Serifos','Greece',array[]::text[],true),
+('Kythnos','Greece',array[]::text[],true),
+('Kea','Greece',array[]::text[],true),
+('Folegandros','Greece',array[]::text[],true),
+('Sikinos','Greece',array[]::text[],true),
+('Anafi','Greece',array[]::text[],true),
+('Donousa','Greece',array[]::text[],true),
+('Koufonisia','Greece',array[]::text[],true),
+('Schinoussa','Greece',array[]::text[],true),
+('Iraklia','Greece',array[]::text[],true),
+('Patmos','Greece',array[]::text[],true),
+('Leros','Greece',array[]::text[],true),
+('Lipsi','Greece',array[]::text[],true),
+('Agathonisi','Greece',array[]::text[],true),
+('Kalymnos','Greece',array[]::text[],true),
+('Karpathos','Greece',array[]::text[],true),
+('Kasos','Greece',array[]::text[],true),
+('Symi','Greece',array[]::text[],true),
+('Tilos','Greece',array[]::text[],true),
+('Nisyros','Greece',array[]::text[],true),
+('Halki','Greece',array[]::text[],true),
+('Kastellorizo','Greece',array['Megisti']::text[],true),
+('Astypalaia','Greece',array[]::text[],true),
+('Lemnos','Greece',array['Limnos']::text[],true),
+('Agios Efstratios','Greece',array[]::text[],true),
+('Samothrace','Greece',array['Samothraki']::text[],true),
+('Thasos','Greece',array[]::text[],true),
+('Skiathos','Greece',array[]::text[],true),
+('Skopelos','Greece',array[]::text[],true),
+('Alonissos','Greece',array[]::text[],true),
+('Skyros','Greece',array[]::text[],true),
+('Ikaria','Greece',array[]::text[],true),
+('Fournoi','Greece',array[]::text[],true),
+('Psara','Greece',array[]::text[],true),
+('Oinousses','Greece',array[]::text[],true),
+('Hydra','Greece',array[]::text[],true),
+('Aegina','Greece',array[]::text[],true),
+('Poros','Greece',array[]::text[],true),
+('Spetses','Greece',array[]::text[],true),
+('Salamis','Greece',array['Salamina']::text[],true),
+('Kythira','Greece',array[]::text[],true),
+('Gavdos','Greece',array[]::text[],true),
+('Krk','Croatia',array[]::text[],true),
+('Cres','Croatia',array[]::text[],true),
+('Lošinj','Croatia',array['Losinj']::text[],true),
+('Rab','Croatia',array[]::text[],true),
+('Pag','Croatia',array[]::text[],true),
+('Brač','Croatia',array['Brac']::text[],true),
+('Hvar','Croatia',array[]::text[],true),
+('Korčula','Croatia',array['Korcula']::text[],true),
+('Vis','Croatia',array[]::text[],true),
+('Mljet','Croatia',array[]::text[],true),
+('Lastovo','Croatia',array[]::text[],true),
+('Dugi Otok','Croatia',array[]::text[],true),
+('Šolta','Croatia',array['Solta']::text[],true),
+('Ugljan','Croatia',array[]::text[],true),
+('Pašman','Croatia',array['Pasman']::text[],true),
+('Silba','Croatia',array[]::text[],true),
+('Malta','Malta',array[]::text[],true),
+('Gozo','Malta',array['Għawdex','Ghawdex']::text[],true),
+('Comino','Malta',array['Kemmuna']::text[],true),
+('Cyprus','Cyprus',array['Kıbrıs','Κύπρος']::text[],true),
+('Bozcaada','Türkiye',array['Tenedos']::text[],true),
+('Gökçeada','Türkiye',array['Gokceada','Imbros']::text[],true),
+('Antigua and Barbuda','Antigua and Barbuda',array['Antigua','Barbuda']::text[],true),
+('Bahamas','Bahamas',array['The Bahamas','New Providence','Nassau','Grand Bahama','Eleuthera','Abaco','Andros','Exuma','Long Island Bahamas','Inagua','Bimini']::text[],true),
+('Bahrain','Bahrain',array[]::text[],true),
+('Barbados','Barbados',array[]::text[],true),
+('Cabo Verde','Cabo Verde',array['Cape Verde','Santiago Cabo Verde','São Vicente','Sao Vicente','Sal','Boa Vista','Fogo','Santo Antão','Maio','Brava','São Nicolau']::text[],true),
+('Comoros','Comoros',array['Ngazidja','Grande Comore','Anjouan','Nzwani','Mohéli','Mwali']::text[],true),
+('Cuba','Cuba',array[]::text[],true),
+('Dominica','Dominica',array[]::text[],true),
+('Dominican Republic','Dominican Republic',array['República Dominicana']::text[],true),
+('Haiti','Haiti',array['Ayiti']::text[],true),
+('Hispaniola','Dominican Republic and Haiti',array[]::text[],true),
+('Fiji','Fiji',array['Viti Levu','Vanua Levu','Taveuni','Kadavu','Lau Islands','Ovalau','Rotuma']::text[],true),
+('Grenada','Grenada',array['Carriacou','Petite Martinique']::text[],true),
+('Jamaica','Jamaica',array[]::text[],true),
+('Kiribati','Kiribati',array['Tarawa','South Tarawa','Kiritimati','Christmas Island Kiribati','Abaiang','Butaritari']::text[],true),
+('Maldives','Maldives',array['Malé','Addu']::text[],true),
+('Marshall Islands','Marshall Islands',array['Majuro','Ebeye','Kwajalein','Jaluit']::text[],true),
+('Mauritius','Mauritius',array['Maurice','Rodrigues']::text[],true),
+('Micronesia','Federated States of Micronesia',array['FSM','Pohnpei','Chuuk','Yap','Kosrae']::text[],true),
+('Nauru','Nauru',array[]::text[],true),
+('Palau','Palau',array['Koror','Babeldaob','Peleliu','Angaur']::text[],true),
+('Papua New Guinea','Papua New Guinea',array['PNG','New Britain','New Ireland','Bougainville','Manus']::text[],true),
+('Saint Kitts and Nevis','Saint Kitts and Nevis',array['St Kitts','Saint Kitts','Nevis','St Kitts and Nevis']::text[],true),
+('Saint Lucia','Saint Lucia',array['St Lucia']::text[],true),
+('Saint Vincent and the Grenadines','Saint Vincent and the Grenadines',array['St Vincent','Saint Vincent','Bequia','Mustique','Union Island','Canouan','Mayreau']::text[],true),
+('Samoa','Samoa',array['Upolu','Savaiʻi','Savaii','Apia']::text[],true),
+('São Tomé and Príncipe','São Tomé and Príncipe',array['Sao Tome','São Tomé','Príncipe','Principe','Sao Tome and Principe']::text[],true),
+('Seychelles','Seychelles',array['Mahé','Mahe','Praslin','La Digue']::text[],true),
+('Singapore','Singapore',array[]::text[],true),
+('Solomon Islands','Solomon Islands',array['Guadalcanal','Malaita','Honiara','Makira','Choiseul','Isabel']::text[],true),
+('Timor-Leste','Timor-Leste',array['East Timor','Timor','Atauro']::text[],true),
+('Tonga','Tonga',array['Tongatapu','Vavaʻu','Vavau','Haʻapai','Haapai','ʻEua','Eua']::text[],true),
+('Trinidad and Tobago','Trinidad and Tobago',array['Trinidad','Tobago']::text[],true),
+('Tuvalu','Tuvalu',array['Funafuti','Nanumea','Nui','Vaitupu','Nukufetau']::text[],true),
+('Vanuatu','Vanuatu',array['Efate','Espiritu Santo','Santo','Tanna','Malekula','Pentecost','Ambae']::text[],true),
+('Anguilla','Anguilla',array[]::text[],true),
+('Aruba','Aruba',array[]::text[],true),
+('Bermuda','Bermuda',array[]::text[],true),
+('British Virgin Islands','British Virgin Islands',array['BVI','Tortola','Virgin Gorda','Anegada','Jost Van Dyke']::text[],true),
+('Cayman Islands','Cayman Islands',array['Grand Cayman','Cayman Brac','Little Cayman']::text[],true),
+('Northern Mariana Islands','Northern Mariana Islands',array['CNMI','Saipan','Tinian']::text[],true),
+('Cook Islands','Cook Islands',array['Rarotonga','Aitutaki','Atiu','Mangaia']::text[],true),
+('Curaçao','Curaçao',array['Curacao']::text[],true),
+('Sint Maarten','Sint Maarten',array['St Maarten']::text[],true),
+('Bonaire','Caribbean Netherlands',array[]::text[],true),
+('Saba','Caribbean Netherlands',array[]::text[],true),
+('Sint Eustatius','Caribbean Netherlands',array['Statia']::text[],true),
+('Guam','Guam',array['Guåhån']::text[],true),
+('Montserrat','Montserrat',array[]::text[],true),
+('Niue','Niue',array[]::text[],true),
+('Puerto Rico','Puerto Rico',array['Borinquen','Vieques','Culebra']::text[],true),
+('American Samoa','American Samoa',array['Tutuila','Manuʻa','Pago Pago']::text[],true),
+('Turks and Caicos Islands','Turks and Caicos Islands',array['Providenciales','Grand Turk','Turks and Caicos']::text[],true),
+('US Virgin Islands','US Virgin Islands',array['St Croix','St Thomas','St John','USVI']::text[],true),
+('Tokelau','Tokelau',array[]::text[],true),
+('Pitcairn Islands','Pitcairn Islands',array['Pitcairn']::text[],true),
+('Saint Helena','Saint Helena',array['St Helena']::text[],true),
+('Ascension Island','Saint Helena, Ascension and Tristan da Cunha',array['Ascension']::text[],true),
+('Tristan da Cunha','Saint Helena, Ascension and Tristan da Cunha',array[]::text[],true),
+('Falkland Islands','Falkland Islands',array['Falklands','Islas Malvinas']::text[],true),
+('Norfolk Island','Australia',array[]::text[],true),
+('Lord Howe Island','Australia',array[]::text[],true),
+('Christmas Island','Australia',array[]::text[],true),
+('Cocos (Keeling) Islands','Australia',array['Cocos Islands']::text[],true),
+('Torres Strait Islands','Australia',array['Thursday Island','Badu','Mabuiag','Saibai','Murray Island']::text[],true),
+('Tiwi Islands','Australia',array['Bathurst Island','Melville Island']::text[],true),
+('Kangaroo Island','Australia',array[]::text[],true),
+('Tasmania','Australia',array['lutruwita']::text[],true),
+('Flinders Island','Australia',array[]::text[],true),
+('King Island','Australia',array[]::text[],true),
+('New Zealand','New Zealand',array['Aotearoa','North Island','Te Ika-a-Māui','South Island','Te Waipounamu']::text[],true),
+('Stewart Island','New Zealand',array['Rakiura']::text[],true),
+('Chatham Islands','New Zealand',array['Rēkohu','Wharekauri']::text[],true),
+('Waiheke Island','New Zealand',array['Waiheke']::text[],true),
+('Great Barrier Island','New Zealand',array['Aotea']::text[],true),
+('Sri Lanka','Sri Lanka',array['Lanka','Ceylon']::text[],true),
+('Madagascar','Madagascar',array[]::text[],true),
+('Zanzibar','Tanzania',array['Unguja','Pemba','Zanzibar Archipelago']::text[],true),
+('Mafia Island','Tanzania',array[]::text[],true),
+('Lamu','Kenya',array['Lamu Island']::text[],true),
+('Socotra','Yemen',array['Soqotra']::text[],true),
+('Bioko','Equatorial Guinea',array['Fernando Po']::text[],true),
+('Annobón','Equatorial Guinea',array['Annobon']::text[],true),
+('Bijagós','Guinea-Bissau',array['Bijagos','Bissagos']::text[],true),
+('Gorée','Senegal',array['Goree']::text[],true),
+('Lakshadweep','India',array[]::text[],true),
+('Andaman and Nicobar Islands','India',array['Andaman Islands','Nicobar Islands']::text[],true),
+('Penang','Malaysia',array['Pulau Pinang']::text[],true),
+('Langkawi','Malaysia',array[]::text[],true),
+('Borneo','Brunei, Indonesia and Malaysia',array['Sabah','Sarawak','Kalimantan','Brunei']::text[],true),
+('Phuket','Thailand',array[]::text[],true),
+('Ko Samui','Thailand',array['Koh Samui']::text[],true),
+('Ko Phangan','Thailand',array['Koh Phangan']::text[],true),
+('Jeju','South Korea',array['Jeju Island']::text[],true),
+('Ulleungdo','South Korea',array['Ulleung']::text[],true),
+('Japan','Japan',array['Honshu','Honshū','Hokkaido','Hokkaidō','Kyushu','Kyūshū','Shikoku']::text[],true),
+('Okinawa','Japan',array['Ryukyu Islands','Ryūkyū']::text[],true),
+('Amami Ōshima','Japan',array['Amami','Amami Oshima']::text[],true),
+('Sado','Japan',array['Sado Island']::text[],true),
+('Philippines','Philippines',array['Luzon','Mindanao','Visayas','Cebu','Palawan','Bohol','Leyte','Samar','Panay','Negros','Mindoro','Siargao','Batanes']::text[],true),
+('Indonesia','Indonesia',array['Java','Jawa','Sumatra','Sulawesi','Bali','Lombok','Flores Indonesia','Sumba','Maluku','Papua','Bangka','Belitung','Nusa Penida']::text[],true),
+('Taiwan','Taiwan',array['Formosa','Kinmen','Penghu','Matsu']::text[],true),
+('Hainan','China',array[]::text[],true),
+('Hong Kong','Hong Kong',array['Lantau','Lamma','Cheung Chau','Hong Kong Island']::text[],true),
+('Hawaiʻi','United States',array['Hawaii','Hawai''i','Big Island','Oʻahu','Oahu','Maui','Kauaʻi','Kauai','Molokaʻi','Molokai','Lānaʻi','Lanai','Niʻihau']::text[],true),
+('Kodiak Island','United States',array['Kodiak']::text[],true),
+('Martha''s Vineyard','United States',array[]::text[],true),
+('Nantucket','United States',array[]::text[],true),
+('Block Island','United States',array[]::text[],true),
+('Mackinac Island','United States',array[]::text[],true),
+('Ocracoke','United States',array[]::text[],true),
+('Newfoundland','Canada',array['Ktaqmkuk','Newfoundland and Labrador','Fogo Island','Fogo']::text[],true),
+('Prince Edward Island','Canada',array['PEI','Epekwitk']::text[],true),
+('Cape Breton Island','Canada',array['Cape Breton','Unama''ki']::text[],true),
+('Vancouver Island','Canada',array[]::text[],true),
+('Haida Gwaii','Canada',array['Queen Charlotte Islands']::text[],true),
+('Magdalen Islands','Canada',array['Îles de la Madeleine','Iles de la Madeleine']::text[],true),
+('Grand Manan','Canada',array[]::text[],true),
+('Salt Spring Island','Canada',array['Salt Spring']::text[],true),
+('Baffin Island','Canada',array['Qikiqtaaluk']::text[],true),
+('Rapa Nui','Chile',array['Easter Island','Isla de Pascua']::text[],true),
+('Chiloé','Chile',array['Chiloe']::text[],true),
+('Juan Fernández Islands','Chile',array['Robinson Crusoe Island']::text[],true),
+('Galápagos','Ecuador',array['Galapagos','Galápagos Islands']::text[],true),
+('Fernando de Noronha','Brazil',array[]::text[],true),
+('San Andrés','Colombia',array['San Andres','Providencia','San Andrés y Providencia']::text[],true),
+('Roatán','Honduras',array['Roatan','Utila','Bay Islands']::text[],true),
+('Isla Margarita','Venezuela',array['Margarita']::text[],true),
+('Cozumel','Mexico',array[]::text[],true),
+('Isla Mujeres','Mexico',array[]::text[],true),
+('Ireland','Ireland',array['Éire','Eire','Republic of Ireland','Dublin','Cork','Galway','Limerick']::text[],false),
+('Northern Ireland','United Kingdom',array['Belfast','Derry']::text[],false),
+('Great Britain','United Kingdom',array['Britain','England','Scotland','Wales','United Kingdom','UK','London']::text[],false)
+on conflict (name) do nothing;

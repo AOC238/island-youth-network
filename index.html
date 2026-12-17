@@ -428,6 +428,11 @@ img.av{object-fit:cover;background:var(--tint);padding:0}
 .cal-ic.g{background:#1a73e8}.cal-ic.o{background:#0f6cbd}
 .cal-ic.a{background:#1d1d1f}.cal-ic.a::before{content:"";width:12px;height:12px;border-radius:3px;border:2px solid #fff;border-top-width:4px}
 
+.radios{display:grid;gap:6px}
+.radio{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-weight:600;cursor:pointer;min-height:46px}
+.radio input{width:20px;height:20px;accent-color:var(--teal);flex:none}
+.radio:has(input:checked){border-color:var(--teal);background:var(--tint)}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -668,6 +673,8 @@ const Demo={
  async saveTalk(t){if(t.id&&!String(t.id).startsWith("new")){const i=L.talks.findIndex(x=>x.id===t.id);if(i>=0)L.talks[i]={...L.talks[i],...t};else{L.delTalks.push(t.id);L.talks.unshift({...DEMO_TALKS.find(x=>x.id===t.id),...t,id:"tl"+uid(),sample:false})}}else L.talks.unshift({...t,id:"tl"+uid()});saveL();await this.init()},
  async deleteTalk(id){L.talks=L.talks.filter(x=>x.id!==id);L.delTalks.push(id);saveL();await this.init()},
  async review(){C.awaiting=[]},
+ async islandCheck(){return "recognised"},
+ async islandNames(){return ISLANDS.map(i=>i.name).sort()},
  async deleteAccount(){L={me:null,msgs:[],rsvps:[],saved:[],prog:{},reports:[],opps:[],events:[],removed:[],talks:[],delTalks:[],rx:{}};saveL();store.set("iyn-seen",{});seen={};await this.init()},
  async setTeam(on){L.me.role=on?"team":"member";saveL();C.me=L.me}
 };
@@ -769,7 +776,7 @@ const Live={
   })().finally(()=>{loadingUser=null});
   return loadingUser;
  },
- async signUp(f){const {data,error}=await sb.auth.signUp({email:f.email,password:f.password,options:{data:{name:f.name,island:f.island,region:f.region,age_band:f.age_band,interests:f.interests,join_reason:f.join_reason||""},emailRedirectTo:location.origin+location.pathname}});
+ async signUp(f){const {data,error}=await sb.auth.signUp({email:f.email,password:f.password,options:{data:{name:f.name,island:f.island,country:f.country||"",from_island:f.from_island,region:f.region,age_band:f.age_band,interests:f.interests,join_reason:f.join_reason||""},emailRedirectTo:location.origin+location.pathname}});
   if(error)return{error:friendly(error)};if(!data.session)return{confirm:true};await this.loadUser();return{ok:true}},
  async signIn(email,password){const {error}=await sb.auth.signInWithPassword({email,password});if(error)return{error:friendly(error)};await this.loadUser();return{ok:true}},
  async signOut(){await sb.auth.signOut();C.pending=null;await this.loadUser()},
@@ -791,6 +798,8 @@ const Live={
   const r=t.id?await sb.from("talks").update(row).eq("id",t.id):await sb.from("talks").insert(row);if(r.error)throw r.error;
   const [tk,ch]=await Promise.all([sb.from("talks").select("*").order("created_at",{ascending:false}),sb.from("channels").select("*").order("sort",{ascending:true})]);C.talks=tk.data||[];C.channels=ch.data||C.channels},
  async deleteTalk(id){const {error}=await sb.from("talks").delete().eq("id",id);if(error)throw error;C.talks=C.talks.filter(x=>x.id!==id)},
+ async islandCheck(n){const {data,error}=await sb.rpc("island_status",{p_island:n});if(error)throw error;return data},
+ async islandNames(){const {data}=await sb.rpc("island_names");return data||[]},
  async review(userId,status){const {error}=await sb.from("profiles").update({status}).eq("id",userId);if(error)throw error;C.awaiting=C.awaiting.filter(x=>x.id!==userId)},
  async deleteAccount(){if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path,srcOf(C.me.avatar_path)]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
  async setTeam(){}
@@ -824,14 +833,22 @@ const locked=()=>!C.me;
 
 /* ============ sign up / sign in ============ */
 let su={step:1,d:{}};
+function suLoadNames(){if(su.names||su.loadingNames)return;su.loadingNames=true;B.islandNames().then(n=>{su.names=n;const dl=$("su-islands");if(dl)dl.innerHTML=n.map(x=>`<option value="${esc(x)}">`).join("")}).catch(()=>{})}
+async function suHint(){const i=$("su-i"),h=$("su-ichk");if(!i||!h)return;const v=i.value.trim();if(!v){h.textContent="";return}
+ try{const c=await B.islandCheck(v);if($("su-i")&&$("su-i").value.trim()===v)h.innerHTML=c==="recognised"?'<span style="color:#1f8a5b;font-weight:700">✓ Island recognised.</span> You\'ll get access as soon as you confirm your email.':"We don't recognise that island automatically, so the team will check your account. That's fine, it just takes a day or two."}catch(e){h.textContent=""}}
 function vJoin(){
  if(C.me)return vHome();
- if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account.</p><p style="margin-top:8px">Then the Island Youth Network team will check your account. Once you're approved, you'll have full access to the community, talks and members list. This usually takes a day or two.</p><p class="mute" style="margin-top:10px">Can't find it? Check your spam folder.</p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
+ if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account.</p>${su.check==="recognised"?`<p style="margin-top:8px">Once you've confirmed, you're in. Sign in and you'll have full access to the community, talks and members list.</p>`:`<p style="margin-top:8px">Then the Island Youth Network team will check your account, because we didn't recognise your island automatically. Once you're approved, you'll have full access. This usually takes a day or two.</p>`}<p class="mute" style="margin-top:10px">Can't find it? Check your spam folder.</p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
  const steps=`<div class="wsteps">${[1,2,3].map(n=>`<i class="${n<=su.step?"on":""}"></i>`).join("")}</div>`,d=su.d;
  const top=`<img src="${LOGO_N}" alt="Island Youth Network" style="width:150px;display:block;margin-bottom:18px" class="lg-light">`;
+ if(su.step===1){suLoadNames();setTimeout(suHint,0)}
  if(su.step===1)return `<div class="welcome"><form class="wbox card" id="suf" novalidate>${steps}<span class="kick">Step 1 of 3</span><h2 style="font-size:1.6rem;margin-top:6px">Join the Island Youth Network</h2><p class="mute" style="margin-top:4px">Free for young island leaders, wherever your island is.</p>
   <div class="fld"><label for="su-n">Your name</label><input id="su-n" value="${esc(d.name||"")}" autocomplete="name" maxlength="80"></div>
-  <div class="fld"><label for="su-i">Your island</label><input id="su-i" value="${esc(d.island||"")}" placeholder="e.g. Árainn Mhór, Montserrat, Fiji" maxlength="80"></div>
+  <fieldset class="fld" style="border:0;padding:0;margin:14px 0 0"><legend class="lbl" style="padding:0;margin-bottom:6px">Are you from an island?</legend>
+   <div class="radios">${[["lives","Yes, I live on an island"],["from","Yes, I'm from an island but live elsewhere now"],["no","No"]].map(([v,l])=>`<label class="radio"><input type="radio" name="su-from" value="${v}"${d.from_island===v?" checked":""}> ${l}</label>`).join("")}</div>
+   <span class="mute">The Island Youth Network is a space for people from island communities.</span></fieldset>
+  <div class="fld"><label for="su-i">Your island</label><input id="su-i" list="su-islands" value="${esc(d.island||"")}" placeholder="e.g. Árainn Mhór, Montserrat, Fiji" maxlength="80" autocomplete="off"><datalist id="su-islands">${(su.names||[]).map(n=>`<option value="${esc(n)}">`).join("")}</datalist><span class="mute" id="su-ichk"></span></div>
+  <div class="fld"><label for="su-c">Country or territory</label><input id="su-c" value="${esc(d.country||"")}" placeholder="e.g. Ireland, Fiji, Faroe Islands" maxlength="80" autocomplete="country-name"></div>
   <div class="fld"><label for="su-r">Region</label><select id="su-r">${REGIONS.map(r=>`<option${d.region===r?" selected":""}>${r}</option>`).join("")}</select></div>
   <div class="fld"><label for="su-a">Age</label><select id="su-a"><option value="">Choose</option>${AGES.map(a=>`<option${d.age_band===a?" selected":""}>${a}</option>`).join("")}</select><span class="mute">The network is for people aged 18 and over.</span></div>
   <p class="err" id="su-err" role="alert"></p>
@@ -849,6 +866,8 @@ function vJoin(){
   <p class="err" id="su-err" role="alert"></p>
   <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px"><button type="button" class="btn" data-su="2">Back</button><button class="btn sun" type="submit" id="su-go">Join the network</button></div></form></div>`;
 }
+const islandTag=a=>`${a.island_check==="recognised"?'<span class="tag" style="background:#dcf3e7;color:#1f8a5b">Island recognised</span>':a.island_check==="mainland"?'<span class="tag" style="background:#fff1d6;color:#7a4b00">Mainland: please check</span>':'<span class="tag" style="background:#fff1d6;color:#7a4b00">Island not recognised: please check</span>'}${a.from_island?`<span class="tag">${a.from_island==="lives"?"Lives on the island":"From the island, lives elsewhere"}</span>`:""}`;
+function vNotIslander(){return `<div class="welcome"><div class="wbox card"><span class="kick">Island Youth Network</span><h2 style="font-size:1.6rem;margin-top:8px">This network is for islanders</h2><p style="margin-top:8px">The Island Youth Network is a space for young people from island communities, so we can't create an account for you.</p><p style="margin-top:8px">You're still welcome to browse opportunities, events and news, and to play Island Guesser.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><a class="btn pri" href="#opportunities">Browse opportunities</a><button class="btn" data-su="1" type="button">Go back</button></div></div></div>`}
 function vPending(){const u=C.pending,first=esc((u.name||"").split(" ")[0]);
  const declined=u.status==="declined";
  return `<div class="welcome"><div class="wbox card"><span class="kick">${declined?"Account not approved":"Waiting for approval"}</span><h2 style="font-size:1.6rem;margin-top:8px">${declined?`Sorry, ${first}`:`Thanks for joining, ${first}!`}</h2>
@@ -1088,7 +1107,7 @@ function vTeam(){
  <div class="grid2"><form class="card" id="annf"><h3 style="font-size:1.08rem">Post an announcement</h3><div class="fld"><label for="an-t">Message</label><textarea id="an-t" rows="4" maxlength="1000"></textarea></div><label class="ck"><input type="checkbox" id="an-pin"><span>Pin it to the top</span></label><label class="ck"><input type="checkbox" id="an-team" checked><span>Post as the Island Youth Network team (untick to post as yourself)</span></label><button class="btn pri" style="margin-top:12px" type="submit">Post to Announcements</button></form>
  <form class="card" id="evf"><h3 style="font-size:1.08rem">Add an event</h3><div class="fld"><label for="ev-t">Title</label><input id="ev-t"></div><div class="fld"><label for="ev-d">Date</label><input id="ev-d" type="date"></div><div class="fld"><label for="ev-w">Where</label><input id="ev-w" placeholder="Online, or a city"></div><div class="fld"><label for="ev-u">Link (optional)</label><input id="ev-u" type="url" placeholder="https://"></div><div class="fld"><label for="ev-s">Description</label><textarea id="ev-s" rows="2"></textarea></div><button class="btn pri" style="margin-top:12px" type="submit">Add event</button></form></div>
  <div class="grid2" style="margin-top:18px"><div class="card"><h3 style="font-size:1.08rem">Reports to review</h3>${reps.length?reps.map(r=>{const m=all.find(x=>String(x.id)===String(r.message_id));return `<div class="feed"><div class="it" style="border:0;padding:12px 0 0">${av(m?m.author_name:"?")}<div><div class="who">${esc(m?m.author_name:"Message")}${m?`<span># ${esc(m.channel_id)}</span>`:""}</div><div class="txt">${esc(m?m.body:"(message not loaded)")}</div>${r.reason?`<p class="mute">Reason: ${esc(r.reason)}</p>`:""}<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-mod="${esc(r.id)}|removed">Remove message</button><button class="btn sm" data-mod="${esc(r.id)}|kept">Keep</button></div></div></div></div>`}).join(""):`<p class="empty">No reports. All quiet.</p>`}</div>
- <div class="card"><h3 style="font-size:1.08rem">New accounts to approve${C.awaiting.length?` (${C.awaiting.length})`:""}</h3><p class="mute">New members can't see the community, talks or members list until the team approves them.</p>${C.awaiting.length?C.awaiting.map(a=>`<div style="padding-top:14px;border-top:1px solid var(--line);margin-top:12px"><b>${esc(a.name)}</b> · ${esc(a.island)} · ${esc(a.region)} · ${esc(a.age_band)}<p class="mute" style="font-size:.88rem">${esc(a.email||"")}${a.email_confirmed===false?" (email not confirmed yet)":""} · joined ${esc(fmtD(a.created_at))}</p>${a.join_reason?`<p style="margin-top:6px;white-space:pre-wrap">“${esc(a.join_reason)}”</p>`:`<p class="mute">No reason given.</p>`}<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm sun" data-review="${esc(a.id)}|approved">Approve</button><button class="btn sm" data-review="${esc(a.id)}|declined">Decline</button></div></div>`).join(""):`<p class="empty">No one is waiting.</p>`}</div></div>
+ <div class="card"><h3 style="font-size:1.08rem">New accounts to approve${C.awaiting.length?` (${C.awaiting.length})`:""}</h3><p class="mute">New members can't see the community, talks or members list until the team approves them.</p>${C.awaiting.length?C.awaiting.map(a=>`<div style="padding-top:14px;border-top:1px solid var(--line);margin-top:12px"><b>${esc(a.name)}</b> · ${esc(a.island)}${a.country?`, ${esc(a.country)}`:""} · ${esc(a.age_band)}<div style="margin-top:4px">${islandTag(a)}</div><p class="mute" style="font-size:.88rem">${esc(a.email||"")}${a.email_confirmed===false?" (email not confirmed yet)":""} · joined ${esc(fmtD(a.created_at))}</p>${a.join_reason?`<p style="margin-top:6px;white-space:pre-wrap">“${esc(a.join_reason)}”</p>`:`<p class="mute">No reason given.</p>`}<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm sun" data-review="${esc(a.id)}|approved">Approve</button><button class="btn sm" data-review="${esc(a.id)}|declined">Decline</button></div></div>`).join(""):`<p class="empty">No one is waiting.</p>`}</div></div>
  <div class="grid2" style="margin-top:18px"><div class="card"><h3 style="font-size:1.08rem">Talks</h3><p class="mute">${C.talks.length} in the library${C.talks.some(t=>t.sample)?", including samples to replace":""}.</p><button class="btn sun" data-talkedit="new" style="margin-top:10px">${IC.plus} Add a talk</button></div>
  <div class="card"><h3 style="font-size:1.08rem">Opportunities</h3>${pend.length?`<p class="mute">${pend.length} suggestion${pend.length===1?"":"s"} waiting. They appear at the top of Opportunities with Publish buttons.</p><a class="btn sm" href="#opportunities" style="margin-top:8px">Review</a>`:`<p class="mute">No suggestions waiting.</p>`}<button class="btn pri" data-suggest="1" style="margin-top:10px">Add an opportunity</button></div></div>`;
 }
@@ -1373,6 +1392,7 @@ document.addEventListener("click",async e=>{
  if(pickFor&&!e.target.closest(".picker")){pickFor=null;const box=$("msgs");if(box)box.innerHTML=msgList(box.dataset.room)}
 });
 document.addEventListener("change",e=>{
+ if(e.target.id==="su-i"){suHint();return}
  if(e.target.id==="pf-photo"&&e.target.files[0]){changePhoto(e.target.files[0]);return}
  if(e.target.id==="cpick")location.hash="#community-"+e.target.value;
  if(e.target.id==="oreg"){OF.region=e.target.value;rerender()}
@@ -1398,7 +1418,12 @@ document.addEventListener("submit",async e=>{
  if(f.id==="gzf"){if(!GZ.busy)gzGuess($("gz-in").value);return}
  if(f.id==="gs"){const q=$("gq").value.trim();$("searchwrap").classList.remove("open");if(q)location.hash="#search-"+encodeURIComponent(q);return}
  if(f.id==="suf"){const d=su.d,err=t=>$("su-err").textContent=t;
-  if(su.step===1){d.name=$("su-n").value.trim();d.island=$("su-i").value.trim();d.region=$("su-r").value;d.age_band=$("su-a").value;if(!d.name||!d.island||!d.age_band)return err("Please add your name, island and age.");su.step=2;$("main").innerHTML=vJoin();return}
+  if(su.step===1){d.name=$("su-n").value.trim();d.island=$("su-i").value.trim();d.country=$("su-c").value.trim();d.region=$("su-r").value;d.age_band=$("su-a").value;
+   const fr=document.querySelector('input[name="su-from"]:checked');d.from_island=fr?fr.value:"";
+   if(!d.from_island)return err("Please tell us whether you're from an island.");
+   if(d.from_island==="no"){$("main").innerHTML=vNotIslander();return}
+   if(!d.name||!d.island||!d.country||!d.age_band)return err("Please add your name, island, country and age.");
+   su.check=await B.islandCheck(d.island).catch(()=>"unrecognised");su.step=2;$("main").innerHTML=vJoin();return}
   if(su.step===2){su.step=3;$("main").innerHTML=vJoin();return}
   d.email=$("su-e").value.trim();d.password=$("su-p").value;d.ok=$("su-ok").checked;d.join_reason=$("su-why").value.trim();
   if(!okEmail(d.email))return err("Please check your email address.");
