@@ -1606,3 +1606,191 @@ insert into public.known_islands (name, country, aliases, counts) values
 ('Northern Ireland','United Kingdom',array['Belfast','Derry']::text[],false),
 ('Great Britain','United Kingdom',array['Britain','England','Scotland','Wales','United Kingdom','UK','London']::text[],false)
 on conflict (name) do nothing;
+-- ===== Homepage map, stats and anonymous network islands (Dec 2026) =====
+-- Homepage 2: member map, network activity, event details, learning pathways, featured island leaders,
+-- wider opportunity categories. Everything here ADDS; nothing is dropped or rewritten.
+
+-- 1. Island centres for the member map (island level only; never anyone's address or exact location)
+alter table public.known_islands add column if not exists lat double precision check (lat is null or lat between -90 and 90);
+alter table public.known_islands add column if not exists lon double precision check (lon is null or lon between -180 and 180);
+
+-- Which listed island a free-text answer refers to ("Achill, Co. Mayo" -> Achill Island).
+create or replace function public.island_match(p_island text) returns bigint
+language plpgsql stable security definer set search_path = '' as $$
+declare part text; n text; hit bigint; fallback bigint;
+begin
+  for part in select x from regexp_split_to_table(coalesce(p_island, ''), '\s*(,|/|;|\(|\)|\s-\s|\s+and\s+)\s*') x loop
+    n := public.norm_island(part);
+    continue when n = '';
+    select k.id into hit from public.known_islands k
+     where public.norm_island(k.name) = n or exists (select 1 from unnest(k.aliases) a where public.norm_island(a) = n)
+     order by k.counts desc limit 1;
+    if hit is not null then
+      if exists (select 1 from public.known_islands where id = hit and counts) then return hit; end if;
+      fallback := coalesce(fallback, hit);
+    end if;
+  end loop;
+  -- also try the whole answer, for names that contain "and" (Trinidad and Tobago)
+  n := public.norm_island(p_island);
+  select k.id into hit from public.known_islands k
+   where public.norm_island(k.name) = n or exists (select 1 from unnest(k.aliases) a where public.norm_island(a) = n) limit 1;
+  return coalesce(hit, fallback);
+end $$;
+revoke execute on function public.island_match(text) from public, anon, authenticated;
+
+-- The member map: one marker per island, with a member count. Only approved members are counted.
+-- Names and photos are shown only for members who chose to appear in the members list.
+create or replace function public.member_map() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with m as (
+    select p.id, p.name, p.island, p.region, p.in_directory, p.avatar_path, p.created_at, public.island_match(p.island) as kid
+      from public.profiles p
+     where public.is_member() and (p.status = 'approved' or p.role = 'team')),
+  g as (
+    select k.id, k.name, k.country, k.lat, k.lon,
+           count(*) as members, min(m.created_at) as first_joined,
+           mode() within group (order by m.region) as region,
+           coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'avatar_path', m.avatar_path)
+                    order by m.created_at) filter (where m.in_directory), '[]') as people
+      from m join public.known_islands k on k.id = m.kid
+     where k.lat is not null
+     group by k.id)
+  select case when not public.is_member() then null else jsonb_build_object(
+    'islands', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country, 'region', region,
+               'lat', lat, 'lon', lon, 'members', members, 'first_joined', first_joined, 'people', people) order by members desc) from g), '[]'),
+    'unplaced', (select count(*) from m left join public.known_islands k on k.id = m.kid where k.lat is null)) end $$;
+revoke execute on function public.member_map() from public, anon;
+grant execute on function public.member_map() to authenticated;
+
+-- Real network activity for the homepage (counts only, members only).
+create or replace function public.network_stats() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with m as (
+    select p.id, p.island, p.country, p.created_at, public.island_match(p.island) as kid
+      from public.profiles p where p.status = 'approved' or p.role = 'team')
+  select case when not public.is_member() then null else jsonb_build_object(
+    'members', (select count(*) from m),
+    'islands', (select count(distinct coalesce(kid::text, public.norm_island(island))) from m),
+    'countries', (select count(distinct coalesce(nullif(k.country, ''), nullif(m.country, ''))) from m left join public.known_islands k on k.id = m.kid),
+    'new_members_30d', (select count(*) from m where created_at > now() - interval '30 days'),
+    'messages_7d', (select count(*) from public.messages where not removed and created_at > now() - interval '7 days'),
+    'voices_7d', (select count(distinct user_id) from public.messages where not removed and created_at > now() - interval '7 days'),
+    'newest_island', (select jsonb_build_object('name', k.name, 'joined', min(m.created_at))
+                        from m join public.known_islands k on k.id = m.kid
+                       group by k.name order by min(m.created_at) desc limit 1)) end $$;
+revoke execute on function public.network_stats() from public, anon;
+grant execute on function public.network_stats() to authenticated;
+
+-- 2. Events: a start time (shown in each member's own time zone), format and host
+alter table public.events add column if not exists starts_at timestamptz;
+alter table public.events add column if not exists format text check (format is null or format in ('Online', 'In person', 'Hybrid'));
+alter table public.events add column if not exists host text check (host is null or char_length(host) <= 120);
+
+-- 3. Talks: learning pathways (a talk can belong to a pathway, in order)
+alter table public.talks add column if not exists pathway text check (pathway is null or char_length(pathway) <= 80);
+alter table public.talks add column if not exists pathway_step int check (pathway_step is null or pathway_step between 1 and 99);
+alter table public.talks add column if not exists captions boolean not null default false;
+
+-- 4. Opportunities: age eligibility and more categories
+alter table public.opportunities add column if not exists ages text check (ages is null or char_length(ages) <= 40);
+alter table public.opportunities drop constraint if exists opportunities_kind_check;
+alter table public.opportunities add constraint opportunities_kind_check check (kind = any (array[
+  'Funding', 'Exchanges and travel', 'Fellowships and training', 'Awards', 'Network',
+  'Conferences', 'Jobs', 'Delegations']));
+
+-- 5. Featured island leaders: approved member stories, rotated by the team
+create table if not exists public.featured_leaders (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null check (char_length(name) between 1 and 80),
+  island      text not null check (char_length(island) between 1 and 80),
+  role_line   text check (role_line is null or char_length(role_line) <= 140),
+  quote       text not null check (char_length(quote) between 1 and 400),
+  story       text check (story is null or char_length(story) <= 1500),
+  photo_url   text check (photo_url is null or photo_url ~ '^https://'),
+  link        text check (link is null or link ~ '^https://'),
+  member_id   uuid references public.profiles(id) on delete set null,
+  consent     boolean not null default false,
+  show_from   date not null default current_date,
+  active      boolean not null default true,
+  created_at  timestamptz not null default now()
+);
+alter table public.featured_leaders enable row level security;
+drop policy if exists "members see featured leaders" on public.featured_leaders;
+create policy "members see featured leaders" on public.featured_leaders for select to authenticated
+  using (((select public.is_member()) and active and consent and show_from <= current_date) or (select public.is_team()));
+drop policy if exists "team manages featured leaders" on public.featured_leaders;
+create policy "team manages featured leaders" on public.featured_leaders for all to authenticated
+  using ((select public.is_team())) with check ((select public.is_team()));
+grant select, insert, update, delete on public.featured_leaders to authenticated;
+-- Network members without an app account, shown on the member map anonymously.
+-- Island level only: no names, no personal details. Managed by the Island Youth Network team.
+-- ADDITIVE: one new table; member_map() and network_stats() are replaced to include it.
+create table if not exists public.network_islands (
+  id bigint generated always as identity primary key,
+  island text not null check (char_length(island) between 1 and 120),
+  country text check (country is null or char_length(country) <= 120),
+  lat double precision not null check (lat between -90 and 90),
+  lon double precision not null check (lon between -180 and 180),
+  people integer not null default 1 check (people between 1 and 500),
+  added_at timestamptz not null default now(),
+  note text check (note is null or char_length(note) <= 300)
+);
+alter table public.network_islands enable row level security;
+drop policy if exists "team manages network islands" on public.network_islands;
+create policy "team manages network islands" on public.network_islands
+  for all to authenticated using (public.is_team()) with check (public.is_team());
+
+create or replace function public.member_map() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with m as (
+    select p.id, p.name, p.island, p.region, p.in_directory, p.avatar_path, p.created_at, public.island_match(p.island) as kid
+      from public.profiles p
+     where public.is_member() and (p.status = 'approved' or p.role = 'team')),
+  g as (
+    select k.id, k.name, k.country, k.lat, k.lon,
+           count(*) as members, min(m.created_at) as first_joined,
+           mode() within group (order by m.region) as region,
+           coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'avatar_path', m.avatar_path)
+                    order by m.created_at) filter (where m.in_directory), '[]') as people
+      from m join public.known_islands k on k.id = m.kid
+     where k.lat is not null
+     group by k.id),
+  n as (
+    select min(id) as id, island as name, min(country) as country, avg(lat) as lat, avg(lon) as lon,
+           sum(people)::bigint as members, min(added_at) as first_joined
+      from public.network_islands where public.is_member() group by island),
+  a as (
+    select coalesce(g.id, -n.id) as id, coalesce(g.name, n.name) as name, coalesce(g.country, n.country) as country,
+           coalesce(g.lat, n.lat) as lat, coalesce(g.lon, n.lon) as lon,
+           coalesce(g.members, 0) + coalesce(n.members, 0) as members,
+           least(g.first_joined, n.first_joined) as first_joined, g.region,
+           coalesce(g.people, '[]'::jsonb) as people
+      from g full join n on public.norm_island(g.name) = public.norm_island(n.name))
+  select case when not public.is_member() then null else jsonb_build_object(
+    'islands', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country, 'region', region,
+               'lat', lat, 'lon', lon, 'members', members, 'first_joined', first_joined, 'people', people) order by members desc) from a), '[]'),
+    'unplaced', (select count(*) from m left join public.known_islands k on k.id = m.kid where k.lat is null)) end $$;
+revoke execute on function public.member_map() from public, anon;
+grant execute on function public.member_map() to authenticated;
+
+create or replace function public.network_stats() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with m as (
+    select p.id, p.island, p.country, p.created_at, public.island_match(p.island) as kid
+      from public.profiles p where p.status = 'approved' or p.role = 'team'),
+  places as (
+    select coalesce(k.name, public.norm_island(m.island)) as island, coalesce(nullif(k.country, ''), nullif(m.country, '')) as country, m.created_at
+      from m left join public.known_islands k on k.id = m.kid
+    union all
+    select island, country, added_at from public.network_islands)
+  select case when not public.is_member() then null else jsonb_build_object(
+    'members', (select count(*) from m) + (select coalesce(sum(people), 0) from public.network_islands),
+    'islands', (select count(distinct public.norm_island(island)) from places),
+    'countries', (select count(distinct country) from places),
+    'new_members_30d', (select count(*) from m where created_at > now() - interval '30 days'),
+    'messages_7d', (select count(*) from public.messages where not removed and created_at > now() - interval '7 days'),
+    'voices_7d', (select count(distinct user_id) from public.messages where not removed and created_at > now() - interval '7 days'),
+    'newest_island', (select jsonb_build_object('name', island, 'joined', min(created_at))
+                        from places group by island order by min(created_at) desc limit 1)) end $$;
+revoke execute on function public.network_stats() from public, anon;
+grant execute on function public.network_stats() to authenticated;
