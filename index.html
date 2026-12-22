@@ -1465,8 +1465,9 @@ function vHome(){
  const badges=MODULES.filter(m=>modPct(m)===100).length+C.talks.filter(watched).length;
  let cd="";if(next&&next.starts_on){const n=daysLeft(next.starts_on);cd=`<div class="count"><span><b>${n}</b><small>days</small></span></div>`}
  if(H.uid!==C.me.id||H.mode!=="mem"){H.mode="mem";H.map=null;H.stats=null;H.sel=null;H.uid=C.me.id;H.t=0;H.fitted=false}
- if(!H.loading&&(!H.map||Date.now()-(H.t||0)>60000))homeLoad();
- return `${demoBanner()}${h_vHero()}
+ return `${demoBanner()}<section class="hero fadein"><span class="kick">${esc(u.island)}</span><h1 style="margin-top:8px">Fáilte, ${first}.</h1><p class="lead">${unreadAll()?`${unreadAll()} new message${unreadAll()===1?"":"s"} in the community since you last looked.`:"Here's what's happening across the network."}</p>
+  <div class="pills"><div class="pill"><b>${badges}</b><span>badges earned</span></div><div class="pill"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="pill"><b>${C.rsvps.size}</b><span>events you're going to</span></div></div>
+  <div class="acts"><a class="btn sun" href="#learn">${IC.play} Watch a talk</a><a class="btn ghost" href="#community">Open community</a></div></section>
  
  ${done<cl.length&&!hideCheck?`<div class="card" style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><span class="kick">Getting started</span><h2 style="font-size:1.25rem;margin-top:6px">${done} of ${cl.length} done</h2></div><button class="linkbtn" data-hidecheck="1">Hide</button></div><div class="prog" style="margin-top:12px"><i style="width:${Math.round(done/cl.length*100)}%"></i></div>
   <div class="check">${cl.map(c=>c[1]?`<div class="done"><i>✓</i><span>${c[0]}</span></div>`:`<a href="${c[2]}"><i></i><span>${c[0]}</span></a>`).join("")}</div></div>`:""}
