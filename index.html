@@ -1247,17 +1247,19 @@ function h_vCommunity(){
 /* ---- the member map ---- */
 const MAPR=2.25,HOME_VIEW={x:270,y:30,w:1120,h:1120/2.25};
 function hmapScale(){const el=$("hmap-svg");if(!el)return null;const r=el.getBoundingClientRect(),v=H.view;if(!r.width)return null;const s=Math.max(r.width/v.w,r.height/v.h);return{s,ox:(r.width-v.w*s)/2,oy:(r.height-v.h*s)/2,r}}
+const hoffs=x=>{const v=H.view;return[-MAPW,0,MAPW].filter(o=>x+o>=v.x-80&&x+o<=v.x+v.w+80)};
+const hnear=x=>{const c=H.view.x+H.view.w/2;return[x-MAPW,x,x+MAPW].reduce((a,b)=>Math.abs(b-c)<Math.abs(a-c)?b:a)};
 function h_clusters(){
  const isl=(H.map&&H.map.islands)||[],sc=hmapScale(),u=sc?1/sc.s:H.view.w/1100,th=30*u,out=[];
- isl.forEach(i=>{let [x,y]=mapXY(i.lat,i.lon);x=Math.min(MAPW-12,Math.max(12,x));const c=out.find(c=>Math.hypot(c.x-x,c.y-y)<th);if(c){c.items.push(i);c.n+=i.members||0}else out.push({x,y,items:[i],n:i.members||0})});
+ isl.forEach(i=>{let [x,y]=mapXY(i.lat,i.lon);const c=out.find(c=>{let dx=Math.abs(c.x-x);dx=Math.min(dx,MAPW-dx);return Math.hypot(dx,c.y-y)<th});if(c){c.items.push(i);c.n+=i.members||0}else out.push({x,y,items:[i],n:i.members||0})});
  return{out,u};
 }
 function h_mapMarkers(){
  const {out,u}=h_clusters(),recent=Date.now()-30*864e5;
- return out.map((c,ix)=>{const r=(13+Math.min(8,Math.sqrt(c.n)*2))*u,one=c.items.length===1?c.items[0]:null,sel=one&&H.sel===one.id,isNew=one&&Date.parse(one.first_joined)>recent;
+ return out.flatMap((c,ix)=>hoffs(c.x).map(off=>{const r=(13+Math.min(8,Math.sqrt(c.n)*2))*u,one=c.items.length===1?c.items[0]:null,sel=one&&H.sel===one.id,isNew=one&&Date.parse(one.first_joined)>recent;
   const pub=H.mode==="pub",label=one?(pub?`${one.name}, ${one.region}${sel?", selected":""}`:`${one.name}: ${one.members} member${one.members===1?"":"s"}${isNew?", new this month":""}${sel?", selected":""}`):(pub?`${c.items.length} islands: ${c.items.map(i=>i.name).join(", ")}. Zoom in`:`${c.items.map(i=>i.name).join(", ")}: ${c.n} members. Zoom in`);
   const rr=pub&&one?7*u:pub?(11+Math.min(7,Math.sqrt(c.items.length)*2))*u:r,txt=pub?(one?"":c.items.length):c.n;
-  return `<g class="h-mk${one?"":" cl"}${sel?" on":""}${pub&&one?" pin":""}" role="button" tabindex="0" ${one?`data-hisl="${one.id}"`:`data-hcl="${ix}"`} aria-label="${esc(label)}" transform="translate(${c.x.toFixed(1)} ${c.y.toFixed(1)})"><title>${esc(label)}</title>${isNew&&!sel&&!pub?`<circle class="ring" r="${r.toFixed(1)}"/>`:""}<circle class="dot" r="${rr.toFixed(1)}"/>${txt!==""?`<text y="${(4.2*u).toFixed(1)}" font-size="${(12*u).toFixed(1)}">${txt}</text>`:""}</g>`}).join("");
+  return `<g class="h-mk${one?"":" cl"}${sel?" on":""}${pub&&one?" pin":""}" role="button" tabindex="0" ${one?`data-hisl="${one.id}"`:`data-hcl="${ix}"`} aria-label="${esc(label)}" transform="translate(${(c.x+off).toFixed(1)} ${c.y.toFixed(1)})"><title>${esc(label)}</title>${isNew&&!sel&&!pub?`<circle class="ring" r="${r.toFixed(1)}"/>`:""}<circle class="dot" r="${rr.toFixed(1)}"/>${txt!==""?`<text y="${(4.2*u).toFixed(1)}" font-size="${(12*u).toFixed(1)}">${txt}</text>`:""}</g>`})).join("");
 }
 function h_mapPanel(){
  const i=H.map&&H.map.islands.find(x=>x.id===H.sel);if(!i)return "";
@@ -1277,7 +1279,7 @@ function h_mapPanel(){
 function hmapPlacePop(){
  const pop=$("hpop"),i=H.map&&H.map.islands.find(x=>x.id===H.sel),sc=hmapScale();if(!pop||!i||!sc)return;
  if(innerWidth<=860){pop.style.left=pop.style.top="";return}
- let [x,y]=mapXY(i.lat,i.lon);const v=H.view,px=sc.ox+(x-v.x)*sc.s,py=sc.oy+(y-v.y)*sc.s,W=pop.offsetWidth,Hh=pop.offsetHeight;
+ let [x,y]=mapXY(i.lat,i.lon);x=hnear(x);const v=H.view,px=sc.ox+(x-v.x)*sc.s,py=sc.oy+(y-v.y)*sc.s,W=pop.offsetWidth,Hh=pop.offsetHeight;
  let L=px+26,T=py-56;if(L+W>sc.r.width-64)L=px-26-W;T=Math.max(12,Math.min(sc.r.height-Hh-60,T));
  pop.style.left=L+"px";pop.style.top=T+"px";
 }
@@ -1288,7 +1290,7 @@ function h_vMap(){
  setTimeout(()=>{hmapDraw();hmapPlacePop()},0);
  return `<div class="h-mapbox" id="hmap">
   <svg id="hmap-svg" viewBox="${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}" preserveAspectRatio="xMidYMid slice" role="group" aria-label="Map of the islands our members come from. Drag to move it.">
-   <image href="assets/world.svg" x="0" y="0" width="${MAPW}" height="${MAPH}" preserveAspectRatio="none"/>${h_mapMarkers()}</svg>
+   ${[-MAPW,0,MAPW].map(o=>`<image href="assets/world.svg" x="${o}" y="0" width="${MAPW}" height="${MAPH}" preserveAspectRatio="none"/>`).join("")}${h_mapMarkers()}</svg>
   <div class="h-zoom"><button data-hzoom="in" aria-label="Zoom in">+</button><button data-hzoom="out" aria-label="Zoom out">−</button><button data-hzoom="reset" aria-label="Back to the starting view">⤢</button></div>
   ${h_mapPanel()}
   ${H.mode==="pub"?`<div class="h-chips"><span class="h-chip">${isl.length} islands in ${H.map.regions.length} regions · island level, never personal locations · Natural Earth</span></div><span class="h-hint">Drag to explore · pinch or use + to zoom</span>`:`<div class="h-chips">${newest?`<button class="h-chip dark" data-hsel="${(isl.find(x=>x.name===newest.name)||{}).id||""}"><span aria-hidden="true">✦</span>Newest island on the map: ${esc(newest.name)}</button>`:""}${!isl.length?`<span class="h-chip dark">Your island appears here as members join</span>`:""}<span class="h-chip">Island-level only, never personal locations${H.map.unplaced?` · ${H.map.unplaced} not mapped yet`:""} · Natural Earth</span></div>`}
@@ -1422,21 +1424,20 @@ function hmapFit(){const el=$("hmap-svg");if(!el)return false;const r=el.getBoun
  const pts=((H.map&&H.map.islands)||[]).map(i=>mapXY(i.lat,i.lon));let x0=(-28+180)/360*MAPW,x1=(152+180)/360*MAPW,y0=(LAT_N-62)/(LAT_N-LAT_S)*MAPH,y1=(LAT_N+10)/(LAT_N-LAT_S)*MAPH;
  pts.forEach(([x,y])=>{x0=Math.min(x0,x-50);x1=Math.max(x1,x+50);y0=Math.min(y0,y-60);y1=Math.max(y1,y+60)});x0=Math.max(0,x0);x1=Math.min(MAPW,x1);
  if(innerWidth<=860&&pts.length){let ya=1e9,yb=-1e9;pts.forEach(([,y])=>{ya=Math.min(ya,y-40);yb=Math.max(yb,y+40)});const sp=Math.min((r.height-24)/(yb-ya),r.width/280);const vw=r.width/sp,vh=r.height/sp,cx=(15+180)/360*MAPW;
-  H.view={x:Math.max(0,Math.min(MAPW-vw,cx-vw/2)),y:(ya+yb)/2-vh/2,w:vw,h:vh};H.fitted=true;return true}
- const B=r.height-(document.querySelector(".h-cta")?150:70);let s=Math.min(A/(x1-x0),B/(y1-y0),r.width/(MAPW*.55));
- const w=r.width/s,h=r.height/s,cy=(y0+y1)/2+35/s;H.view={x:x0-left/s,y:cy-h/2,w,h};H.fitted=true;return true}
-function hmapSet(v){const r=H.view.w/H.view.h||MAPR;v.w=Math.max(120,Math.min(MAPW*1.6,v.w));v.h=v.w/r;v.x=Math.max(-v.w*.6,Math.min(MAPW-v.w*.4,v.x));v.y=Math.max(-v.h*.2,Math.min(MAPH-v.h*.8,v.y));H.view=v}
+  H.view={x:cx-vw/2,y:(ya+yb)/2-vh/2,w:vw,h:vh};hmapSet({...H.view});H.fitted=true;return true}
+ const s=Math.max(r.height/MAPH,r.width/MAPW)*1.02,w=r.width/s,h=r.height/s,cx=(15+180)/360*MAPW;H.view={x:cx-w/2,y:(MAPH-h)*.45,w,h};hmapSet({...H.view});H.fitted=true;return true}
+function hmapSet(v){const r=(H.view.w/H.view.h)||MAPR;const wmax=Math.min(MAPW,MAPH*r);v.w=Math.max(120,Math.min(wmax,v.w));v.h=v.w/r;v.x=((v.x%MAPW)+MAPW)%MAPW;v.y=Math.max(0,Math.min(MAPH-v.h,v.y));H.view=v}
 function hmapZoom(f,cx,cy){const v={...H.view};cx=cx??v.x+v.w/2;cy=cy??v.y+v.h/2;v.w=v.w/f;v.h=v.h/f;v.x=cx-(cx-H.view.x)/f;v.y=cy-(cy-H.view.y)/f;hmapSet(v);hmapDraw()}
 function hmapDraw(){const svg=$("hmap-svg");if(!svg)return;if(!H.fitted)hmapFit();const v=H.view;svg.setAttribute("viewBox",`${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}`);svg.querySelectorAll(".h-mk").forEach(n=>n.remove());svg.insertAdjacentHTML("beforeend",h_mapMarkers());hmapPlacePop()}
 function hmapFocus(i){const [x,y]=mapXY(i.lat,i.lon),v=H.view;if(x>v.x+v.w*.1&&x<v.x+v.w*.9&&y>v.y+v.h*.1&&y<v.y+v.h*.9)return;hmapSet({...v,x:x-v.w/2,y:y-v.h/2})}
 let hdrag=null;
-const hpts=new Map();let hpinch=null;
+const hpts=new Map();let hpinch=null,hraf=0;const hmapLater=()=>{if(!hraf)hraf=requestAnimationFrame(()=>{hraf=0;hmapDraw()})};
 document.addEventListener("pointerdown",e=>{const svg=e.target.closest&&e.target.closest("#hmap-svg");if(!svg)return;hpts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(hpts.size===2){const [a,b]=[...hpts.values()];hpinch={d:Math.hypot(a.x-b.x,a.y-b.y),v:{...H.view}};hdrag=null}},true);
 document.addEventListener("pointermove",e=>{if(!hpts.has(e.pointerId))return;hpts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(hpinch&&hpts.size===2){const svg=$("hmap-svg");if(!svg)return;const [a,b]=[...hpts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(!d)return;const r=svg.getBoundingClientRect(),f=d/hpinch.d,v0=hpinch.v,mx=(a.x+b.x)/2-r.left,my=(a.y+b.y)/2-r.top,ux=v0.x+mx/r.width*v0.w,uy=v0.y+my/r.height*v0.h;
- hmapSet({x:ux-(ux-v0.x)/f,y:uy-(uy-v0.y)/f,w:v0.w/f,h:v0.h/f});const v=H.view;svg.setAttribute("viewBox",`${v.x} ${v.y} ${v.w} ${v.h}`)}},true);
+ hmapSet({x:ux-(ux-v0.x)/f,y:uy-(uy-v0.y)/f,w:v0.w/f,h:v0.h/f});hmapLater()}},true);
 const hup=e=>{hpts.delete(e.pointerId);if(hpinch&&hpts.size<2){hpinch=null;hmapDraw()}};document.addEventListener("pointerup",hup,true);document.addEventListener("pointercancel",hup,true);
 document.addEventListener("pointerdown",e=>{const svg=e.target.closest&&e.target.closest("#hmap-svg");if(!svg||e.target.closest(".h-mk")||hpinch)return;hdrag={x:e.clientX,y:e.clientY,v:{...H.view},s:H.view.w/svg.clientWidth,moved:false};svg.setPointerCapture(e.pointerId)});
-document.addEventListener("pointermove",e=>{if(!hdrag||hpinch)return;const dx=e.clientX-hdrag.x,dy=e.clientY-hdrag.y;if(Math.abs(dx)+Math.abs(dy)>3)hdrag.moved=true;hmapSet({...hdrag.v,x:hdrag.v.x-dx*hdrag.s,y:hdrag.v.y-dy*hdrag.s});const svg=$("hmap-svg");if(svg){const v=H.view;svg.setAttribute("viewBox",`${v.x} ${v.y} ${v.w} ${v.h}`)}});
+document.addEventListener("pointermove",e=>{if(!hdrag||hpinch)return;const dx=e.clientX-hdrag.x,dy=e.clientY-hdrag.y;if(Math.abs(dx)+Math.abs(dy)>3)hdrag.moved=true;hmapSet({...hdrag.v,x:hdrag.v.x-dx*hdrag.s,y:hdrag.v.y-dy*hdrag.s});hmapLater()});
 document.addEventListener("pointerup",()=>{if(hdrag&&hdrag.moved)hmapDraw();hdrag=null});
 document.addEventListener("wheel",e=>{const svg=e.target.closest&&e.target.closest("#hmap-svg");if(!svg||!(e.ctrlKey||e.metaKey))return;e.preventDefault();const r=svg.getBoundingClientRect(),v=H.view;hmapZoom(e.deltaY<0?1.25:0.8,v.x+(e.clientX-r.left)/r.width*v.w,v.y+(e.clientY-r.top)/r.height*v.h)},{passive:false});
 document.addEventListener("keydown",e=>{const g=e.target.closest&&e.target.closest(".h-mk");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();g.dispatchEvent(new MouseEvent("click",{bubbles:true}))}});
@@ -1444,7 +1445,7 @@ function homeClick(e){
  const g=k=>e.target.closest(`[data-${k}]`);let el;
  if(el=g("hzoom")){const k=el.dataset.hzoom;if(k==="reset"){H.fitted=false;hmapDraw();const z=document.querySelector("[data-hzoom=reset]");z&&z.remove()}else hmapZoom(k==="in"?1.6:1/1.6);return true}
  if(el=g("hisl")){const id=+el.dataset.hisl;H.sel=H.sel===id?null:id;rerender();if(H.sel){const p=$("hpop");if(p){const b=p.querySelector("a,button");b&&b.focus({preventScroll:true})}}return true}
- if(el=g("hcl")){const c=h_clusters().out[+el.dataset.hcl];if(c){hmapZoom(2.4,c.x,c.y)}return true}
+ if(el=g("hcl")){const c=h_clusters().out[+el.dataset.hcl];if(c){hmapZoom(2.4,hnear(c.x),c.y)}return true}
  if(el=g("hsel")){const id=+el.dataset.hsel||null;H.sel=id;const i=id&&H.map.islands.find(x=>x.id===id);if(i)hmapFocus(i);rerender();return true}
  if(el=g("hplay")){H.playing=String(el.dataset.hplay);rerender();const f=document.querySelector(".h-player iframe,.h-player video");if(f)f.focus();return true}
  if(el=g("hopp")){H.oppTab=el.dataset.hopp;rerender();const t=document.querySelector(`[data-hopp="${H.oppTab}"]`);if(t)t.focus();return true}
