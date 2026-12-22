@@ -644,6 +644,16 @@ button.h-chip.dark:hover{background:#03466b}
 @media (max-width:1100px){.h-hero.pub .h-glass{width:420px}}
 @media (max-width:860px){.h-hero.pub .h-glass{width:auto}}
 
+/* public front page: full-width map, small call to action */
+.h-hero.pub{min-height:max(560px,calc(100vh - 150px));display:block}
+.h-cta{position:absolute;left:20px;bottom:20px;z-index:3;max-width:340px;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 14px 30px -18px rgba(1,46,79,.45),inset 0 0 0 1px #e2ecef}
+.h-cta-t{margin:0;font-size:.92rem;line-height:1.4;color:#2c4456}.h-cta-t b{color:#012e4f}
+.h-cta-b{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.h-hero.pub .btn.sm{min-height:40px;padding:0 14px;border-radius:11px;font-size:.88rem}
+.h-look{font-size:.85rem;color:#0a6f85;min-height:40px;padding:0 4px}
+.h-hero.pub .h-chips{left:auto}
+@media (max-width:860px){.h-hero.pub{min-height:0;display:flex;flex-direction:column}.h-hero.pub .h-mapbox{height:62vh;min-height:320px}.h-cta{position:relative;left:auto;bottom:auto;max-width:none;margin:12px;box-shadow:inset 0 0 0 1px #e2ecef}.h-hero.pub .h-chips{display:none}}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -1291,12 +1301,10 @@ function h_vPublicHero(acts){
  if(!H.map&&!H.loading)pubLoad();
  const n=H.map?H.map.islands.length:null,rg=H.map?H.map.regions.length:null;
  return `<section class="h-hero pub" aria-labelledby="h-title">${h_vMap()}
-  <div class="h-glass">
-   ${SITE.hero.kicker?`<p class="h-greet"><span>${esc(SITE.hero.kicker)}</span></p>`:""}
-   <h1 id="h-title" class="h-h1">${esc(SITE.hero.title)}</h1>
-   ${SITE.hero.lead?`<p class="h-lead">${esc(SITE.hero.lead)}</p>`:""}
-   <dl class="h-stats two${n?"":" sk"}"><div><dt>Islands our members come from</dt><dd>${n??"–"}</dd></div><div><dt>Regions</dt><dd>${rg??"–"}</dd></div></dl>
-   <div class="h-acts">${acts}</div>
+  <div class="h-cta">
+   <h1 id="h-title" class="sr">${esc(SITE.hero.title)}</h1>
+   <p class="h-cta-t">${n?`Young island leaders from <b>${n} islands</b> in ${rg} regions`:"Young island leaders from around the world"}</p>
+   <div class="h-cta-b">${acts}</div>
   </div></section>`;
 }
 /* ---- hero ---- */
@@ -1403,10 +1411,10 @@ function vHomeMember(){
 
 /* ---- map interaction ---- */
 function hmapFit(){const el=$("hmap-svg");if(!el)return false;const r=el.getBoundingClientRect();if(!r.width)return false;
- const g=document.querySelector(".h-glass"),gr=g&&innerWidth>860?g.getBoundingClientRect():null,left=gr?gr.right-r.left+24:16,A=Math.max(200,r.width-left-24);
+ const g=document.querySelector(".h-glass"),gr=g&&innerWidth>860?g.getBoundingClientRect():null,left=gr?gr.right-r.left+24:40,A=Math.max(200,r.width-left-24);
  const pts=((H.map&&H.map.islands)||[]).map(i=>mapXY(i.lat,i.lon));let x0=(-28+180)/360*MAPW,x1=(152+180)/360*MAPW,y0=(LAT_N-62)/(LAT_N-LAT_S)*MAPH,y1=(LAT_N+10)/(LAT_N-LAT_S)*MAPH;
  pts.forEach(([x,y])=>{x0=Math.min(x0,x-50);x1=Math.max(x1,x+50);y0=Math.min(y0,y-60);y1=Math.max(y1,y+60)});x0=Math.max(0,x0);x1=Math.min(MAPW,x1);
- const B=r.height-70;let s=Math.min(A/(x1-x0),B/(y1-y0),r.width/(MAPW*.55));
+ const B=r.height-(document.querySelector(".h-cta")?150:70);let s=Math.min(A/(x1-x0),B/(y1-y0),r.width/(MAPW*.55));
  const w=r.width/s,h=r.height/s,cy=(y0+y1)/2+35/s;H.view={x:x0-left/s,y:cy-h/2,w,h};H.fitted=true;return true}
 function hmapSet(v){const r=H.view.w/H.view.h||MAPR;v.w=Math.max(120,Math.min(MAPW*1.6,v.w));v.h=v.w/r;v.x=Math.max(-v.w*.6,Math.min(MAPW-v.w*.4,v.x));v.y=Math.max(-v.h*.2,Math.min(MAPH-v.h*.8,v.y));H.view=v}
 function hmapZoom(f,cx,cy){const v={...H.view};cx=cx??v.x+v.w/2;cy=cy??v.y+v.h/2;v.w=v.w/f;v.h=v.h/f;v.x=cx-(cx-H.view.x)/f;v.y=cy-(cy-H.view.y)/f;hmapSet(v);hmapDraw()}
@@ -1443,7 +1451,7 @@ async function homeSubmit(f){
 /* ============ views ============ */
 function vLanding(){
  const teasers=C.talks.slice(0,3),soon=soonOpps().slice(0,3);
- return `${h_vPublicHero(`<a class="btn h-pri" href="#join">Join the network, it's free</a><a class="btn h-sec" href="#signin">Sign in</a><button class="btn h-sec" id="guest">Look around first</button>`)}
+ return `${h_vPublicHero(`<a class="btn h-pri sm" href="#join">Join, it's free</a><a class="btn h-sec sm" href="#signin">Sign in</a><button class="linkbtn h-look" id="guest">Look around first</button>`)}
  ${demoBanner()?`<div style="margin-top:16px">${demoBanner()}</div>`:""}
  <div class="vals"><div class="card val"><div class="ic">${IC.talk}</div><h3>Learn from talks and courses</h3><p class="mute">Recorded talks from people working on island issues, and 10-minute courses on the UN, the EU and island finance.</p></div>
   <div class="card val"><div class="ic">${IC.star}</div><h3>Find opportunities</h3><p class="mute">Grants, exchanges, fellowships and delegations for young islanders, sorted by deadline, with calendar reminders.</p></div>
@@ -1456,7 +1464,7 @@ function vLanding(){
 }
 function vHome(){
  if(!C.me&&!guest)return vLanding();
- if(!C.me)return vLanding().replace(/<button class="btn h-sec" id="guest">Look around first<\/button>/,"");
+ if(!C.me)return vLanding().replace(/<button class="linkbtn h-look" id="guest">Look around first<\/button>/,"");
  const u=C.me,first=esc(u.name.split(" ")[0]);
  const cl=checklist(),done=cl.filter(c=>c[1]).length;
  const next=upcoming()[0],talk=C.talks.find(t=>!watched(t))||C.talks[0],opp=soonOpps()[0];
