@@ -1818,3 +1818,24 @@ language sql stable security definer set search_path = '' as $$
    where status = 'published' and (deadline is null or deadline >= current_date) $$;
 revoke execute on function public.open_opportunity_count() from public;
 grant execute on function public.open_opportunity_count() to anon, authenticated;
+-- ===== Swear-word filter: only real look-alike swaps count (Dec 2026) =====
+-- Digits stand in for a letter only where they look like it (0=o, 1=i/l, 3=e, 4=a, 5=s, 7=t, 8=b, 9=g),
+-- symbols (* # % ^ &) only for vowels, so dates, ages and times ("2027", "18+", "12:00") are never blocked.
+create or replace function public.banned_letter(c text) returns text
+language sql immutable set search_path = '' as $$
+  select case c
+    when 'a' then '[a@4*#%^&]' when 'e' then '[e3*#%^&]' when 'i' then '[i1!|*#%^&]' when 'o' then '[o0*#%^&]'
+    when 'u' then '[uv*#%^&]' when 's' then '[s$5]' when 't' then '[t7+]' when 'l' then '[l1|]' when 'g' then '[g9]'
+    when 'b' then '[b8]' else regexp_replace(c, '([^a-z0-9])', '\\\1', 'g') end || '+' $$;
+
+create or replace function public.has_banned_word(t text) returns boolean
+language plpgsql stable security definer set search_path to 'public' as $function$
+declare pat text;
+begin
+  if t is null or t = '' then return false; end if;
+  select '(?<![a-z0-9_])(' || string_agg((select string_agg(public.banned_letter(ch), '' order by n)
+                              from regexp_split_to_table(lower(word), '') with ordinality as x(ch, n)), '|') || ')(?![a-z0-9_])'
+    into pat from public.banned_words;
+  if pat is null then return false; end if;
+  return lower(t) ~ pat;
+end $function$;
