@@ -627,6 +627,23 @@ button.h-chip.dark:hover{background:#03466b}
 :root{--hdisp:'Bricolage Grotesque',Archivo,system-ui,sans-serif}
 .hero-wrap{}
 
+/* public front page map: small pins, no counts */
+.h-mk.pin .dot{stroke-width:2.5}
+.h-hero.pub .h-mk.cl .dot{fill:#0a7189}
+.h-stats.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* signed-in homepage: welcome panel without the map */
+.h-hero.solo{min-height:0;background:linear-gradient(120deg,#e9f3f6 0%,#dceef3 100%)}
+.h-hero.solo .h-glass{width:auto;max-width:640px;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:36px 40px;margin:0}
+.h-hero.solo .h-glass .h-acts{margin-top:0}
+.h-solo-isl{position:absolute;right:4%;top:50%;transform:translateY(-50%);height:82%;width:auto;max-width:42%;fill:#c9e1e8;pointer-events:none}
+@media (max-width:860px){.h-hero.solo .h-glass{padding:24px}.h-solo-isl{opacity:.45;right:-8%}}
+.h-hero.pub .h-glass{width:520px}
+.h-hero.pub .h-h1{font-size:clamp(2rem,3vw,2.6rem);line-height:1.02}
+.h-hero.pub .h-greet>span{font-size:1.05rem}
+.h-solo-isl{height:72%}
+@media (max-width:1100px){.h-hero.pub .h-glass{width:420px}}
+@media (max-width:860px){.h-hero.pub .h-glass{width:auto}}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -1141,7 +1158,7 @@ function greetFor(u){const s=`${u.island||""} ${u.country||""}`;for(const [re,w,
 async function homeLoad(force){
  if(!C.me||(H.loading&&!force))return;H.loading=true;H.err="";
  if(H.prev===null){H.prev=+store.get("iyn-last-visit",0)||0;store.set("iyn-last-visit",Date.now())}
- try{const r=await B.homeData();H.t=Date.now();H.map=r.map;H.fitted=false;H.stats=r.stats;H.leaders=r.leaders}catch(e){H.err=friendly(e);H.map=H.map||{islands:[],unplaced:0};H.leaders=H.leaders||[]}
+ try{const [r,pm]=await Promise.all([B.homeData(),fetch("assets/map/islands.json").then(x=>x.ok?x.json():null).catch(()=>null)]);H.pub=pm;H.t=Date.now();H.map=r.map;H.fitted=false;H.stats=r.stats;H.leaders=r.leaders}catch(e){H.err=friendly(e);H.map=H.map||{islands:[],unplaced:0};H.leaders=H.leaders||[]}
  if(!H.lib){try{const res=await fetch("assets/islands/library.json");H.lib=res.ok?await res.json():[]}catch(e){H.lib=[]}}
  H.loading=false;if(curRoute()==="home")rerender();
 }
@@ -1215,17 +1232,23 @@ const MAPR=2.25,HOME_VIEW={x:270,y:30,w:1120,h:1120/2.25};
 function hmapScale(){const el=$("hmap-svg");if(!el)return null;const r=el.getBoundingClientRect(),v=H.view;if(!r.width)return null;const s=Math.max(r.width/v.w,r.height/v.h);return{s,ox:(r.width-v.w*s)/2,oy:(r.height-v.h*s)/2,r}}
 function h_clusters(){
  const isl=(H.map&&H.map.islands)||[],sc=hmapScale(),u=sc?1/sc.s:H.view.w/1100,th=30*u,out=[];
- isl.forEach(i=>{let [x,y]=mapXY(i.lat,i.lon);x=Math.min(MAPW-12,Math.max(12,x));const c=out.find(c=>Math.hypot(c.x-x,c.y-y)<th);if(c){c.items.push(i);c.n+=i.members}else out.push({x,y,items:[i],n:i.members})});
+ isl.forEach(i=>{let [x,y]=mapXY(i.lat,i.lon);x=Math.min(MAPW-12,Math.max(12,x));const c=out.find(c=>Math.hypot(c.x-x,c.y-y)<th);if(c){c.items.push(i);c.n+=i.members||0}else out.push({x,y,items:[i],n:i.members||0})});
  return{out,u};
 }
 function h_mapMarkers(){
  const {out,u}=h_clusters(),recent=Date.now()-30*864e5;
  return out.map((c,ix)=>{const r=(13+Math.min(8,Math.sqrt(c.n)*2))*u,one=c.items.length===1?c.items[0]:null,sel=one&&H.sel===one.id,isNew=one&&Date.parse(one.first_joined)>recent;
-  const label=one?`${one.name}: ${one.members} member${one.members===1?"":"s"}${isNew?", new this month":""}${sel?", selected":""}`:`${c.items.map(i=>i.name).join(", ")}: ${c.n} members. Zoom in`;
-  return `<g class="h-mk${one?"":" cl"}${sel?" on":""}" role="button" tabindex="0" ${one?`data-hisl="${one.id}"`:`data-hcl="${ix}"`} aria-label="${esc(label)}" transform="translate(${c.x.toFixed(1)} ${c.y.toFixed(1)})"><title>${esc(label)}</title>${isNew&&!sel?`<circle class="ring" r="${r.toFixed(1)}"/>`:""}<circle class="dot" r="${r.toFixed(1)}"/><text y="${(4.2*u).toFixed(1)}" font-size="${(12*u).toFixed(1)}">${c.n}</text></g>`}).join("");
+  const pub=H.mode==="pub",label=one?(pub?`${one.name}, ${one.region}${sel?", selected":""}`:`${one.name}: ${one.members} member${one.members===1?"":"s"}${isNew?", new this month":""}${sel?", selected":""}`):(pub?`${c.items.length} islands: ${c.items.map(i=>i.name).join(", ")}. Zoom in`:`${c.items.map(i=>i.name).join(", ")}: ${c.n} members. Zoom in`);
+  const rr=pub&&one?7*u:pub?(11+Math.min(7,Math.sqrt(c.items.length)*2))*u:r,txt=pub?(one?"":c.items.length):c.n;
+  return `<g class="h-mk${one?"":" cl"}${sel?" on":""}${pub&&one?" pin":""}" role="button" tabindex="0" ${one?`data-hisl="${one.id}"`:`data-hcl="${ix}"`} aria-label="${esc(label)}" transform="translate(${c.x.toFixed(1)} ${c.y.toFixed(1)})"><title>${esc(label)}</title>${isNew&&!sel&&!pub?`<circle class="ring" r="${r.toFixed(1)}"/>`:""}<circle class="dot" r="${rr.toFixed(1)}"/>${txt!==""?`<text y="${(4.2*u).toFixed(1)}" font-size="${(12*u).toFixed(1)}">${txt}</text>`:""}</g>`}).join("");
 }
 function h_mapPanel(){
  const i=H.map&&H.map.islands.find(x=>x.id===H.sel);if(!i)return "";
+ if(H.mode==="pub"){const shape=libFor(i.name);return `<div class="h-pop" id="hpop" role="dialog" aria-labelledby="hpop-h">
+  <div class="h-pop-top">${shape?`<span class="h-pop-isl">${islandSVG(shape,"",true)}</span>`:""}<div><p class="h-pop-k">${esc(i.region)}</p><h3 id="hpop-h">${esc(i.name)}</h3><p class="h-pop-m">${esc(i.country)}</p></div>
+  <button class="h-x" data-hsel="" aria-label="Close">×</button></div>
+  <p class="h-pop-m" style="margin-top:10px">Young leaders from ${esc(i.name)} are part of the network.</p>
+  <a class="h-pop-go" href="#join">Join them<span aria-hidden="true">→</span></a></div>`}
  const shape=libFor(i.name),hidden=i.members-i.people.length;
  return `<div class="h-pop" id="hpop" role="dialog" aria-labelledby="hpop-h">
   <div class="h-pop-top">${shape?`<span class="h-pop-isl">${islandSVG(shape,"",true)}</span>`:""}<div><p class="h-pop-k">${esc(i.country||"Island")}</p><h3 id="hpop-h">${esc(i.name)}</h3><p class="h-pop-m">${i.members} member${i.members===1?"":"s"} · on the map since ${esc(new Date(i.first_joined).toLocaleDateString("en-IE",{month:"short",year:"numeric"}))}</p></div>
@@ -1251,10 +1274,31 @@ function h_vMap(){
    <image href="assets/world.svg" x="0" y="0" width="${MAPW}" height="${MAPH}" preserveAspectRatio="none"/>${h_mapMarkers()}</svg>
   <div class="h-zoom"><button data-hzoom="in" aria-label="Zoom in">+</button><button data-hzoom="out" aria-label="Zoom out">−</button><button data-hzoom="reset" aria-label="Back to the starting view">⤢</button></div>
   ${h_mapPanel()}
-  <div class="h-chips">${newest?`<button class="h-chip dark" data-hsel="${(isl.find(x=>x.name===newest.name)||{}).id||""}"><span aria-hidden="true">✦</span>Newest island on the map: ${esc(newest.name)}</button>`:""}${!isl.length?`<span class="h-chip dark">Your island appears here as members join</span>`:""}<span class="h-chip">Island-level only, never personal locations${H.map.unplaced?` · ${H.map.unplaced} not mapped yet`:""} · Natural Earth</span></div>
-  <ul class="sr">${isl.map(i=>`<li><button data-hsel="${i.id}">${esc(i.name)}, ${i.members} member${i.members===1?"":"s"}</button></li>`).join("")}</ul></div>`;
+  ${H.mode==="pub"?`<div class="h-chips"><span class="h-chip">${isl.length} islands in ${H.map.regions.length} regions · island level, never personal locations · Natural Earth</span></div>`:`<div class="h-chips">${newest?`<button class="h-chip dark" data-hsel="${(isl.find(x=>x.name===newest.name)||{}).id||""}"><span aria-hidden="true">✦</span>Newest island on the map: ${esc(newest.name)}</button>`:""}${!isl.length?`<span class="h-chip dark">Your island appears here as members join</span>`:""}<span class="h-chip">Island-level only, never personal locations${H.map.unplaced?` · ${H.map.unplaced} not mapped yet`:""} · Natural Earth</span></div>`}
+  <ul class="sr">${isl.map(i=>`<li><button data-hsel="${i.id}">${esc(i.name)}${H.mode==="pub"?`, ${esc(i.region)}`:`, ${i.members} member${i.members===1?"":"s"}`}</button></li>`).join("")}</ul></div>`;
 }
 
+
+/* ---- public front page: the map of islands our members come from ---- */
+async function pubLoad(){
+ if(H.loading)return;H.loading=true;
+ try{const [m,l]=await Promise.all([fetch("assets/map/islands.json").then(r=>r.ok?r.json():null),H.lib?H.lib:fetch("assets/islands/library.json").then(r=>r.ok?r.json():[])]);
+  H.lib=l||[];if(m&&H.mode==="pub"){H.map={islands:m.islands,regions:m.regions,unplaced:0};H.fitted=false}}catch(e){H.map=H.map||{islands:[],regions:[],unplaced:0}}
+ H.loading=false;if(curRoute()==="home"&&!C.me)rerender();
+}
+function h_vPublicHero(acts){
+ if(H.mode!=="pub"){H.mode="pub";H.map=null;H.sel=null;H.fitted=false;H.uid=null}
+ if(!H.map&&!H.loading)pubLoad();
+ const n=H.map?H.map.islands.length:null,rg=H.map?H.map.regions.length:null;
+ return `<section class="h-hero pub" aria-labelledby="h-title">${h_vMap()}
+  <div class="h-glass">
+   ${SITE.hero.kicker?`<p class="h-greet"><span>${esc(SITE.hero.kicker)}</span></p>`:""}
+   <h1 id="h-title" class="h-h1">${esc(SITE.hero.title)}</h1>
+   ${SITE.hero.lead?`<p class="h-lead">${esc(SITE.hero.lead)}</p>`:""}
+   <dl class="h-stats two${n?"":" sk"}"><div><dt>Islands our members come from</dt><dd>${n??"–"}</dd></div><div><dt>Regions</dt><dd>${rg??"–"}</dd></div></dl>
+   <div class="h-acts">${acts}</div>
+  </div></section>`;
+}
 /* ---- hero ---- */
 function h_heroAction(){
  const p=h_lessonPlan();
@@ -1265,12 +1309,13 @@ function h_heroAction(){
 function h_vHero(){
  const u=C.me,g=greetFor(u),first=esc(u.name.split(" ")[0]),s=H.stats,[href,label]=h_heroAction();
  const stat=(k,n)=>`<div><dt>${k}</dt><dd>${n??"–"}</dd></div>`;
- return `<section class="h-hero" aria-labelledby="h-title">${h_vMap()}
+ const shape=libFor(u.island)||libFor("Achill Island");
+ return `<section class="h-hero solo" aria-labelledby="h-title">${shape?islandSVG(shape,"h-solo-isl"):""}
   <div class="h-glass">
    <p class="h-greet"><span><span lang="${g.lang}">${g.w}</span>, ${first}</span>${g.name?`<small>${g.name} for welcome</small>`:""}</p>
    <h1 id="h-title" class="h-h1">Your island. Our world.</h1>
    <p class="h-lead">A global community of young island leaders learning, connecting and shaping the future of our islands.</p>
-   <dl class="h-stats${s?"":" sk"}">${stat("Members",s&&s.members)}${stat("Islands",s&&s.islands)}${stat("Countries",s&&s.countries)}</dl>
+   <dl class="h-stats${s?"":" sk"}">${stat("Members",s&&s.members)}${stat("Islands",H.pub?H.pub.islands.length:null)}${stat("Regions",H.pub?H.pub.regions.length:null)}</dl>
    <div class="h-acts"><a class="btn h-pri" href="${href}">${IC.play} ${label}</a><a class="btn h-sec" href="#community">Explore the community</a></div>
   </div></section>`;
 }
@@ -1398,9 +1443,7 @@ async function homeSubmit(f){
 /* ============ views ============ */
 function vLanding(){
  const teasers=C.talks.slice(0,3),soon=soonOpps().slice(0,3);
- return `<section class="hero fadein">${SITE.hero.kicker?`<span class="kick">${esc(SITE.hero.kicker)}</span>`:""}<h1 style="margin-top:10px">${esc(SITE.hero.title)}</h1>
-  ${SITE.hero.lead?`<p class="lead">${esc(SITE.hero.lead)}</p>`:""}
-  <div class="acts"><a class="btn sun" href="#join">Join the network, it's free</a><a class="btn ghost" href="#signin">Sign in</a><button class="btn ghost" id="guest">Look around first</button></div></section>
+ return `${h_vPublicHero(`<a class="btn h-pri" href="#join">Join the network, it's free</a><a class="btn h-sec" href="#signin">Sign in</a><button class="btn h-sec" id="guest">Look around first</button>`)}
  ${demoBanner()?`<div style="margin-top:16px">${demoBanner()}</div>`:""}
  <div class="vals"><div class="card val"><div class="ic">${IC.talk}</div><h3>Learn from talks and courses</h3><p class="mute">Recorded talks from people working on island issues, and 10-minute courses on the UN, the EU and island finance.</p></div>
   <div class="card val"><div class="ic">${IC.star}</div><h3>Find opportunities</h3><p class="mute">Grants, exchanges, fellowships and delegations for young islanders, sorted by deadline, with calendar reminders.</p></div>
@@ -1413,7 +1456,7 @@ function vLanding(){
 }
 function vHome(){
  if(!C.me&&!guest)return vLanding();
- if(!C.me)return vLanding().replace(/<button class="btn ghost" id="guest">Look around first<\/button>/,"");
+ if(!C.me)return vLanding().replace(/<button class="btn h-sec" id="guest">Look around first<\/button>/,"");
  const u=C.me,first=esc(u.name.split(" ")[0]);
  const cl=checklist(),done=cl.filter(c=>c[1]).length;
  const next=upcoming()[0],talk=C.talks.find(t=>!watched(t))||C.talks[0],opp=soonOpps()[0];
@@ -1421,7 +1464,7 @@ function vHome(){
  const ann=msgsIn("announcements").filter(m=>!m.removed).slice(-2).reverse();
  const badges=MODULES.filter(m=>modPct(m)===100).length+C.talks.filter(watched).length;
  let cd="";if(next&&next.starts_on){const n=daysLeft(next.starts_on);cd=`<div class="count"><span><b>${n}</b><small>days</small></span></div>`}
- if(H.uid!==C.me.id){H.map=null;H.stats=null;H.sel=null;H.uid=C.me.id;H.t=0;H.fitted=false}
+ if(H.uid!==C.me.id||H.mode!=="mem"){H.mode="mem";H.map=null;H.stats=null;H.sel=null;H.uid=C.me.id;H.t=0;H.fitted=false}
  if(!H.loading&&(!H.map||Date.now()-(H.t||0)>60000))homeLoad();
  return `${demoBanner()}${h_vHero()}
  

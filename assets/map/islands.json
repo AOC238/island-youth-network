@@ -1,0 +1,638 @@
+{
+ "note": "Islands our members come from. Island-level, approximate centres. Edit this list to add islands.",
+ "regions": [
+  "Europe and Mediterranean",
+  "Caribbean",
+  "Africa and Indian Ocean",
+  "African freshwater islands",
+  "Asia",
+  "Pacific and Oceania",
+  "North America"
+ ],
+ "islands": [
+  {
+   "id": 1,
+   "name": "Ireland",
+   "country": "Ireland",
+   "region": "Europe and Mediterranean",
+   "lat": 53.4,
+   "lon": -7.9
+  },
+  {
+   "id": 2,
+   "name": "Great Britain",
+   "country": "United Kingdom",
+   "region": "Europe and Mediterranean",
+   "lat": 54.0,
+   "lon": -2.3
+  },
+  {
+   "id": 3,
+   "name": "Gran Canaria",
+   "country": "Spain",
+   "region": "Europe and Mediterranean",
+   "lat": 27.95,
+   "lon": -15.6
+  },
+  {
+   "id": 4,
+   "name": "Corfu",
+   "country": "Greece",
+   "region": "Europe and Mediterranean",
+   "lat": 39.6,
+   "lon": 19.9
+  },
+  {
+   "id": 5,
+   "name": "Ikaria",
+   "country": "Greece",
+   "region": "Europe and Mediterranean",
+   "lat": 37.6,
+   "lon": 26.15
+  },
+  {
+   "id": 6,
+   "name": "Cyprus",
+   "country": "Cyprus",
+   "region": "Europe and Mediterranean",
+   "lat": 35.0,
+   "lon": 33.2
+  },
+  {
+   "id": 7,
+   "name": "Sardinia",
+   "country": "Italy",
+   "region": "Europe and Mediterranean",
+   "lat": 40.1,
+   "lon": 9.0
+  },
+  {
+   "id": 8,
+   "name": "Sicily",
+   "country": "Italy",
+   "region": "Europe and Mediterranean",
+   "lat": 37.5,
+   "lon": 14.1
+  },
+  {
+   "id": 9,
+   "name": "Sant’Antioco",
+   "country": "Italy",
+   "region": "Europe and Mediterranean",
+   "lat": 39.05,
+   "lon": 8.42
+  },
+  {
+   "id": 10,
+   "name": "Anguilla",
+   "country": "Anguilla",
+   "region": "Caribbean",
+   "lat": 18.22,
+   "lon": -63.05
+  },
+  {
+   "id": 11,
+   "name": "Antigua",
+   "country": "Antigua and Barbuda",
+   "region": "Caribbean",
+   "lat": 17.07,
+   "lon": -61.8
+  },
+  {
+   "id": 12,
+   "name": "Barbuda",
+   "country": "Antigua and Barbuda",
+   "region": "Caribbean",
+   "lat": 17.63,
+   "lon": -61.8
+  },
+  {
+   "id": 13,
+   "name": "Bahamas",
+   "country": "The Bahamas",
+   "region": "Caribbean",
+   "lat": 25.03,
+   "lon": -77.4
+  },
+  {
+   "id": 14,
+   "name": "Cayman Islands",
+   "country": "Cayman Islands",
+   "region": "Caribbean",
+   "lat": 19.31,
+   "lon": -81.25
+  },
+  {
+   "id": 15,
+   "name": "Dominica",
+   "country": "Dominica",
+   "region": "Caribbean",
+   "lat": 15.41,
+   "lon": -61.37
+  },
+  {
+   "id": 16,
+   "name": "Grenada",
+   "country": "Grenada",
+   "region": "Caribbean",
+   "lat": 12.12,
+   "lon": -61.68
+  },
+  {
+   "id": 17,
+   "name": "Hispaniola",
+   "country": "Dominican Republic and Haiti",
+   "region": "Caribbean",
+   "lat": 18.9,
+   "lon": -71.0
+  },
+  {
+   "id": 18,
+   "name": "Jamaica",
+   "country": "Jamaica",
+   "region": "Caribbean",
+   "lat": 18.1,
+   "lon": -77.3
+  },
+  {
+   "id": 19,
+   "name": "Montserrat",
+   "country": "Montserrat",
+   "region": "Caribbean",
+   "lat": 16.74,
+   "lon": -62.19
+  },
+  {
+   "id": 20,
+   "name": "Saint Kitts",
+   "country": "Saint Kitts and Nevis",
+   "region": "Caribbean",
+   "lat": 17.3,
+   "lon": -62.73
+  },
+  {
+   "id": 21,
+   "name": "Nevis",
+   "country": "Saint Kitts and Nevis",
+   "region": "Caribbean",
+   "lat": 17.15,
+   "lon": -62.58
+  },
+  {
+   "id": 22,
+   "name": "Saint Lucia",
+   "country": "Saint Lucia",
+   "region": "Caribbean",
+   "lat": 13.91,
+   "lon": -60.98
+  },
+  {
+   "id": 23,
+   "name": "Saint Vincent and the Grenadines",
+   "country": "Saint Vincent and the Grenadines",
+   "region": "Caribbean",
+   "lat": 13.25,
+   "lon": -61.2
+  },
+  {
+   "id": 24,
+   "name": "Trinidad",
+   "country": "Trinidad and Tobago",
+   "region": "Caribbean",
+   "lat": 10.45,
+   "lon": -61.25
+  },
+  {
+   "id": 25,
+   "name": "Tobago",
+   "country": "Trinidad and Tobago",
+   "region": "Caribbean",
+   "lat": 11.23,
+   "lon": -60.68
+  },
+  {
+   "id": 26,
+   "name": "Saba",
+   "country": "Caribbean Netherlands",
+   "region": "Caribbean",
+   "lat": 17.63,
+   "lon": -63.24
+  },
+  {
+   "id": 27,
+   "name": "Sint Eustatius",
+   "country": "Caribbean Netherlands",
+   "region": "Caribbean",
+   "lat": 17.49,
+   "lon": -62.98
+  },
+  {
+   "id": 28,
+   "name": "Cabo Verde",
+   "country": "Cabo Verde",
+   "region": "Africa and Indian Ocean",
+   "lat": 15.1,
+   "lon": -23.6
+  },
+  {
+   "id": 29,
+   "name": "Bonny Island",
+   "country": "Nigeria",
+   "region": "Africa and Indian Ocean",
+   "lat": 4.43,
+   "lon": 7.17
+  },
+  {
+   "id": 30,
+   "name": "Comoros",
+   "country": "Comoros",
+   "region": "Africa and Indian Ocean",
+   "lat": -11.7,
+   "lon": 43.3
+  },
+  {
+   "id": 31,
+   "name": "Kerkennah Islands",
+   "country": "Tunisia",
+   "region": "Africa and Indian Ocean",
+   "lat": 34.7,
+   "lon": 11.2
+  },
+  {
+   "id": 32,
+   "name": "Madagascar",
+   "country": "Madagascar",
+   "region": "Africa and Indian Ocean",
+   "lat": -19.0,
+   "lon": 46.9
+  },
+  {
+   "id": 33,
+   "name": "Mauritius",
+   "country": "Mauritius",
+   "region": "Africa and Indian Ocean",
+   "lat": -20.25,
+   "lon": 57.55
+  },
+  {
+   "id": 34,
+   "name": "Seychelles",
+   "country": "Seychelles",
+   "region": "Africa and Indian Ocean",
+   "lat": -4.33,
+   "lon": 55.73
+  },
+  {
+   "id": 35,
+   "name": "Mahé",
+   "country": "Seychelles",
+   "region": "Africa and Indian Ocean",
+   "lat": -4.68,
+   "lon": 55.48
+  },
+  {
+   "id": 36,
+   "name": "Réunion",
+   "country": "France",
+   "region": "Africa and Indian Ocean",
+   "lat": -21.12,
+   "lon": 55.53
+  },
+  {
+   "id": 37,
+   "name": "Ilha de Moçambique",
+   "country": "Mozambique",
+   "region": "Africa and Indian Ocean",
+   "lat": -15.03,
+   "lon": 40.73
+  },
+  {
+   "id": 38,
+   "name": "Lamu",
+   "country": "Kenya",
+   "region": "Africa and Indian Ocean",
+   "lat": -2.27,
+   "lon": 40.9
+  },
+  {
+   "id": 39,
+   "name": "Zanzibar",
+   "country": "Tanzania",
+   "region": "Africa and Indian Ocean",
+   "lat": -6.13,
+   "lon": 39.33
+  },
+  {
+   "id": 40,
+   "name": "Pemba Island",
+   "country": "Tanzania",
+   "region": "Africa and Indian Ocean",
+   "lat": -5.1,
+   "lon": 39.78
+  },
+  {
+   "id": 41,
+   "name": "Mafia Island",
+   "country": "Tanzania",
+   "region": "Africa and Indian Ocean",
+   "lat": -7.85,
+   "lon": 39.75
+  },
+  {
+   "id": 42,
+   "name": "Prison Island",
+   "country": "Tanzania",
+   "region": "Africa and Indian Ocean",
+   "lat": -6.11,
+   "lon": 39.17
+  },
+  {
+   "id": 43,
+   "name": "Bongoyo Island",
+   "country": "Tanzania",
+   "region": "Africa and Indian Ocean",
+   "lat": -6.71,
+   "lon": 39.28
+  },
+  {
+   "id": 44,
+   "name": "Chumbe Island",
+   "country": "Tanzania",
+   "region": "Africa and Indian Ocean",
+   "lat": -6.28,
+   "lon": 39.18
+  },
+  {
+   "id": 45,
+   "name": "Mbudya Island",
+   "country": "Tanzania",
+   "region": "Africa and Indian Ocean",
+   "lat": -6.66,
+   "lon": 39.25
+  },
+  {
+   "id": 46,
+   "name": "Migingo Island",
+   "country": "Kenya",
+   "region": "African freshwater islands",
+   "lat": -0.88,
+   "lon": 33.95
+  },
+  {
+   "id": 47,
+   "name": "Mfangano Island",
+   "country": "Kenya",
+   "region": "African freshwater islands",
+   "lat": -0.47,
+   "lon": 34.03
+  },
+  {
+   "id": 48,
+   "name": "Rusinga Island",
+   "country": "Kenya",
+   "region": "African freshwater islands",
+   "lat": -0.4,
+   "lon": 34.17
+  },
+  {
+   "id": 49,
+   "name": "Ssese Islands",
+   "country": "Uganda",
+   "region": "African freshwater islands",
+   "lat": -0.4,
+   "lon": 32.25
+  },
+  {
+   "id": 50,
+   "name": "Kalangala",
+   "country": "Uganda",
+   "region": "African freshwater islands",
+   "lat": -0.32,
+   "lon": 32.29
+  },
+  {
+   "id": 51,
+   "name": "Nkombo Island",
+   "country": "Rwanda",
+   "region": "African freshwater islands",
+   "lat": -2.43,
+   "lon": 28.96
+  },
+  {
+   "id": 52,
+   "name": "Bali",
+   "country": "Indonesia",
+   "region": "Asia",
+   "lat": -8.4,
+   "lon": 115.2
+  },
+  {
+   "id": 53,
+   "name": "Java",
+   "country": "Indonesia",
+   "region": "Asia",
+   "lat": -7.5,
+   "lon": 110.0
+  },
+  {
+   "id": 54,
+   "name": "Sumatra",
+   "country": "Indonesia",
+   "region": "Asia",
+   "lat": -0.5,
+   "lon": 101.5
+  },
+  {
+   "id": 55,
+   "name": "Sulawesi",
+   "country": "Indonesia",
+   "region": "Asia",
+   "lat": -2.0,
+   "lon": 121.0
+  },
+  {
+   "id": 56,
+   "name": "Lakshadweep",
+   "country": "India",
+   "region": "Asia",
+   "lat": 10.57,
+   "lon": 72.64
+  },
+  {
+   "id": 57,
+   "name": "Maldives",
+   "country": "Maldives",
+   "region": "Asia",
+   "lat": 4.17,
+   "lon": 73.5
+  },
+  {
+   "id": 58,
+   "name": "Sri Lanka",
+   "country": "Sri Lanka",
+   "region": "Asia",
+   "lat": 7.87,
+   "lon": 80.7
+  },
+  {
+   "id": 59,
+   "name": "Taiwan",
+   "country": "Taiwan",
+   "region": "Asia",
+   "lat": 23.7,
+   "lon": 121.0
+  },
+  {
+   "id": 60,
+   "name": "Philippines",
+   "country": "Philippines",
+   "region": "Asia",
+   "lat": 12.9,
+   "lon": 121.8
+  },
+  {
+   "id": 61,
+   "name": "Moheshkhali Island",
+   "country": "Bangladesh",
+   "region": "Asia",
+   "lat": 21.6,
+   "lon": 91.95
+  },
+  {
+   "id": 62,
+   "name": "Patuakhali Coastal Islands",
+   "country": "Bangladesh",
+   "region": "Asia",
+   "lat": 21.95,
+   "lon": 90.25
+  },
+  {
+   "id": 63,
+   "name": "Fiji",
+   "country": "Fiji",
+   "region": "Pacific and Oceania",
+   "lat": -17.7,
+   "lon": 178.3
+  },
+  {
+   "id": 64,
+   "name": "Viti Levu",
+   "country": "Fiji",
+   "region": "Pacific and Oceania",
+   "lat": -17.8,
+   "lon": 177.95
+  },
+  {
+   "id": 65,
+   "name": "Vanua Levu",
+   "country": "Fiji",
+   "region": "Pacific and Oceania",
+   "lat": -16.6,
+   "lon": 179.2
+  },
+  {
+   "id": 66,
+   "name": "Papua New Guinea",
+   "country": "Papua New Guinea",
+   "region": "Pacific and Oceania",
+   "lat": -6.3,
+   "lon": 145.0
+  },
+  {
+   "id": 67,
+   "name": "Carteret Islands",
+   "country": "Papua New Guinea",
+   "region": "Pacific and Oceania",
+   "lat": -4.73,
+   "lon": 155.4
+  },
+  {
+   "id": 68,
+   "name": "Misima Island",
+   "country": "Papua New Guinea",
+   "region": "Pacific and Oceania",
+   "lat": -10.67,
+   "lon": 152.8
+  },
+  {
+   "id": 69,
+   "name": "Solomon Islands",
+   "country": "Solomon Islands",
+   "region": "Pacific and Oceania",
+   "lat": -9.4,
+   "lon": 160.0
+  },
+  {
+   "id": 70,
+   "name": "Vanuatu",
+   "country": "Vanuatu",
+   "region": "Pacific and Oceania",
+   "lat": -16.5,
+   "lon": 168.0
+  },
+  {
+   "id": 71,
+   "name": "Tahiti",
+   "country": "French Polynesia",
+   "region": "Pacific and Oceania",
+   "lat": -17.65,
+   "lon": -149.43
+  },
+  {
+   "id": 72,
+   "name": "New Caledonia",
+   "country": "New Caledonia",
+   "region": "Pacific and Oceania",
+   "lat": -21.3,
+   "lon": 165.5
+  },
+  {
+   "id": 73,
+   "name": "Saipan",
+   "country": "Northern Mariana Islands",
+   "region": "Pacific and Oceania",
+   "lat": 15.19,
+   "lon": 145.75
+  },
+  {
+   "id": 74,
+   "name": "Oʻahu",
+   "country": "Hawaiʻi, United States",
+   "region": "Pacific and Oceania",
+   "lat": 21.47,
+   "lon": -157.98
+  },
+  {
+   "id": 75,
+   "name": "American Samoa",
+   "country": "American Samoa",
+   "region": "Pacific and Oceania",
+   "lat": -14.3,
+   "lon": -170.7
+  },
+  {
+   "id": 76,
+   "name": "Vancouver Island",
+   "country": "Canada",
+   "region": "North America",
+   "lat": 49.6,
+   "lon": -125.6
+  },
+  {
+   "id": 77,
+   "name": "Prince Edward Island",
+   "country": "Canada",
+   "region": "North America",
+   "lat": 46.4,
+   "lon": -63.2
+  },
+  {
+   "id": 78,
+   "name": "Montréal Island",
+   "country": "Canada",
+   "region": "North America",
+   "lat": 45.55,
+   "lon": -73.7
+  }
+ ]
+}
