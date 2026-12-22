@@ -1303,7 +1303,7 @@ function h_vPublicHero(acts){
  return `<section class="h-hero pub" aria-labelledby="h-title">${h_vMap()}
   <div class="h-cta">
    <h1 id="h-title" class="sr">${esc(SITE.hero.title)}</h1>
-   <p class="h-cta-t">${n?`Young island leaders from <b>${n} islands</b> in ${rg} regions`:"Young island leaders from around the world"}</p>
+   <p class="h-cta-t">Young Island Leaders from <b>${n??78} islands</b> across the world. The only Global Island Youth Network.</p>
    <div class="h-cta-b">${acts}</div>
   </div></section>`;
 }
