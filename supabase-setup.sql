@@ -1794,3 +1794,27 @@ language sql stable security definer set search_path = '' as $$
                         from places group by island order by min(created_at) desc limit 1)) end $$;
 revoke execute on function public.network_stats() from public, anon;
 grant execute on function public.network_stats() to authenticated;
+-- ===== Opportunities membership wall (Dec 2026) =====
+-- Opportunities behind the membership wall (Dec 2026)
+-- ADDITIVE columns + a narrower read policy:
+--   visitors (anon) and signed-in people who are not yet approved see only Island Youth Network delegations
+--   and opportunities the team marks as a public preview; approved members and the team see everything published.
+alter table public.opportunities add column if not exists iyn boolean not null default false;
+alter table public.opportunities add column if not exists public_preview boolean not null default false;
+alter table public.opportunities add column if not exists sort_order integer;
+
+drop policy if exists "read opportunities" on public.opportunities;
+drop policy if exists "members read opportunities" on public.opportunities;
+drop policy if exists "visitors read opportunity previews" on public.opportunities;
+create policy "members read opportunities" on public.opportunities for select to authenticated
+  using ((status = 'published' and (public.is_member() or iyn or public_preview)) or public.is_team() or submitted_by = auth.uid());
+create policy "visitors read opportunity previews" on public.opportunities for select to anon
+  using (status = 'published' and (iyn or public_preview));
+
+-- how many open opportunities members can see (a number only, for the wall)
+create or replace function public.open_opportunity_count() returns integer
+language sql stable security definer set search_path = '' as $$
+  select count(*)::int from public.opportunities
+   where status = 'published' and (deadline is null or deadline >= current_date) $$;
+revoke execute on function public.open_opportunity_count() from public;
+grant execute on function public.open_opportunity_count() to anon, authenticated;

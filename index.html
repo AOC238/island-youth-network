@@ -668,6 +668,18 @@ button.h-chip.dark:hover{background:#03466b}
 .h-mk text.hnm[text-anchor=start]{text-anchor:start}
 .h-mk text.hnm[text-anchor=end]{text-anchor:end}
 
+/* opportunities: visitor view and membership wall */
+.card.teaser{text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:10px}
+.card.teaser:hover{border-color:var(--teal)}
+.card.teaser.iyn{border-left:5px solid #ffb547}
+.tag.iyn{background:#012e4f;color:#fff}
+.tag.virt{background:#e3f3ef;color:#0b6b52}
+.lockline{display:inline-flex;align-items:center;gap:6px;margin-top:auto;font-weight:700;font-size:.88rem;color:var(--link)}
+.lockline svg{width:16px;height:16px}
+.card.wall{text-align:center;padding:40px 20px;display:flex;flex-direction:column;align-items:center}
+.card.wallcta{margin-top:20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.card.wallcta>div{flex:1;min-width:200px}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -906,6 +918,7 @@ const Demo={
  async rsvp(id,on){on?C.rsvps.add(id):C.rsvps.delete(id);L.rsvps=[...C.rsvps];saveL();C.counts[id]=(C.counts[id]||0)+(on?1:-1)},
  async addEvent(e){L.events.unshift({id:"e"+uid(),...e});saveL();C.events=[...L.events,...DEMO_EVENTS]},
  async save(id,on){on?C.saved.add(id):C.saved.delete(id);L.saved=[...C.saved];saveL()},
+ async oppCount(){return C.opps.filter(o=>o.status==="published").length},
  async addOpp(o){const x={id:"u"+uid(),...o,status:isTeam()?"published":"pending",submitted_by:"me",checked_on:new Date().toISOString().slice(0,10)};L.opps.unshift(x);saveL();C.opps.unshift(x)},
  async setOppStatus(id,status){const o=L.opps.find(x=>x.id===id);if(o)o.status=status;saveL();const c=C.opps.find(x=>x.id===id);if(c)c.status=status},
  async progress(mod,p){C.prog[mod]=p;L.prog=C.prog;saveL()},
@@ -1032,6 +1045,7 @@ const Live={
  async rsvp(id,on){const r=on?await sb.from("rsvps").insert({event_id:id,user_id:C.me.id}):await sb.from("rsvps").delete().eq("event_id",id).eq("user_id",C.me.id);if(r.error)throw r.error;on?C.rsvps.add(id):C.rsvps.delete(id);C.counts[id]=Math.max(0,(C.counts[id]||0)+(on?1:-1))},
  async addEvent(e){const {data,error}=await sb.from("events").insert({...e,created_by:C.me.id}).select();if(error)throw error;C.events=[...(data||[]),...C.events]},
  async save(id,on){const r=on?await sb.from("saved_opps").insert({opp_id:id,user_id:C.me.id}):await sb.from("saved_opps").delete().eq("opp_id",id).eq("user_id",C.me.id);if(r.error)throw r.error;on?C.saved.add(id):C.saved.delete(id)},
+ async oppCount(){const {data,error}=await sb.rpc("open_opportunity_count");if(error)throw error;return data},
  async addOpp(o){const {data,error}=await sb.from("opportunities").insert({...o,status:isTeam()?"published":"pending",checked_on:new Date().toISOString().slice(0,10)}).select();if(error)throw error;C.opps=[...(data||[]),...C.opps]},
  async setOppStatus(id,status){const {error}=await sb.from("opportunities").update({status}).eq("id",id);if(error)throw error;const c=C.opps.find(x=>x.id===id);if(c)c.status=status},
  async progress(mod,p){C.prog[mod]=p;const {error}=await sb.from("progress").upsert({user_id:C.me.id,module_id:mod,lessons:p.lessons,quiz_done:p.quiz_done});if(error)throw error},
@@ -1135,7 +1149,7 @@ function oppMini(o){return `<a class="card mini" href="#opportunities-${esc(o.id
 function oppCard(o){
  const s=C.saved.has(o.id);
  return `<article class="card opp" id="opp-${esc(o.id)}" style="--k:${KCOL[o.kind]||"#0a7189"}">
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="tag">${esc(o.kind)}</span><span class="tag">${esc(o.region)}</span>${dlBadge(o)}${o.status==="pending"?'<span class="tag sample">Waiting for the team</span>':""}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${o.iyn?'<span class="tag iyn">Island Youth Network</span><span class="tag virt">Virtual</span>':""}<span class="tag">${esc(o.kind)}</span><span class="tag">${esc(o.region)}</span>${dlBadge(o)}${o.status==="pending"?'<span class="tag sample">Waiting for the team</span>':""}</div>
   <div><h3>${esc(o.title)}</h3><p class="mute" style="margin-top:2px">${esc(o.org)}</p></div>
   <p>${esc(o.summary)}</p>
   <div class="meta">${o.who?`<div><b>Who can apply</b>${esc(o.who)}</div>`:""}${o.amount?`<div><b>What you get</b>${esc(o.amount)}</div>`:""}${o.deadline?`<div><b>Deadline</b>${esc(fmtD(o.deadline))}${o.deadline_note?`<br><span class="mute">${esc(o.deadline_note)}</span>`:""}</div>`:o.deadline_note?`<div><b>When</b>${esc(o.deadline_note)}</div>`:""}</div>
@@ -1146,6 +1160,32 @@ function oppCard(o){
    ${isTeam()&&o.status==="pending"?`<button class="btn sun sm" data-pub="${esc(o.id)}">Publish</button><button class="btn sm" data-rej="${esc(o.id)}">Don't publish</button>`:""}</div>
   ${o.checked_on?`<p class="mute" style="font-size:.8rem">Checked ${esc(fmtD(o.checked_on))}. Always confirm details on the official page.</p>`:""}
  </article>`;
+}
+const oppWalled=()=>LIVE&&!C.me;
+const iynFirst=(a,b)=>(b.iyn?1:0)-(a.iyn?1:0)||(a.sort_order??99)-(b.sort_order??99);
+let OPPN=null;
+function oppTeaser(o){
+ return `<a class="card opp teaser${o.iyn?" iyn":""}" href="#opportunities-${esc(o.id)}" style="--k:${KCOL[o.kind]||"#0a7189"}">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${o.iyn?'<span class="tag iyn">Island Youth Network</span><span class="tag virt">Virtual</span>':`<span class="tag">${esc(o.kind)}</span><span class="tag">${esc(o.region)}</span>`}${dlBadge(o)}</div>
+  <div><h3>${esc(o.title)}</h3><p class="mute" style="margin-top:2px">${esc(o.org)}</p></div>
+  <span class="lockline">${IC.lock} Join free to see details and apply</span></a>`;
+}
+function vOppWall(o){
+ return `<div class="card wall">${IC.lock.replace('<svg','<svg style="width:36px;height:36px;color:var(--teal)"')}
+  ${o?`<p class="kick" style="margin-top:12px">${o.iyn?"Island Youth Network · Virtual":esc(o.kind)}</p><h2 style="margin-top:4px">${esc(o.title)}</h2>`:`<h2 style="margin-top:12px">Opportunities are for members</h2>`}
+  <p class="mute" style="margin-top:8px;max-width:46ch">${C.pending?"Your account is waiting for approval from the Island Youth Network team. You'll see every opportunity, with details and how to apply, once you're approved.":"Join the Island Youth Network free to see the details, save opportunities and get deadline reminders."}</p>
+  ${C.pending?"":`<div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap"><a class="btn sun" href="#join">Join the network, it's free</a><a class="btn" href="#signin">Sign in</a></div>`}
+  <p style="margin-top:16px"><a href="#opportunities">← Back to opportunities</a></p></div>`;
+}
+function vOppsVisitor(id){
+ if(id){const o=C.opps.find(x=>String(x.id)===String(id));return `<div class="ph"><div><span class="kick">Grants and opportunities</span><h1 style="margin-top:6px">Opportunities</h1></div></div>${vOppWall(o)}`}
+ if(OPPN===null){OPPN=-1;B.oppCount().then(n=>{OPPN=n;if(curRoute()==="opportunities")rerender()}).catch(()=>{OPPN=-2})}
+ const list=C.opps.filter(o=>o.status==="published"&&(o.iyn||isOpen(o))).sort((a,b)=>iynFirst(a,b)||((a.deadline||"9999")<(b.deadline||"9999")?-1:1));
+ const iyn=list.filter(o=>o.iyn),rest=list.filter(o=>!o.iyn),more=OPPN>0?Math.max(0,OPPN-list.length):null;
+ return `<div class="ph"><div><span class="kick">Grants and opportunities</span><h1 style="margin-top:6px">Opportunities</h1><p>Virtual delegations and team roles with the Island Youth Network, plus grants, exchanges, fellowships and awards for young islanders.</p></div></div>
+  ${iyn.length?`<h2 class="sec-h" style="margin-bottom:12px">With the Island Youth Network</h2><div class="opps">${iyn.map(oppTeaser).join("")}</div>`:""}
+  ${rest.length?`<h2 class="sec-h" style="margin:24px 0 12px">A taste of what members see</h2><div class="opps">${rest.map(oppTeaser).join("")}</div>`:""}
+  <div class="card wallcta">${IC.lock.replace('<svg','<svg style="width:28px;height:28px;color:var(--teal);flex:none"')}<div><b>${more?`${more} more ${more===1?"opportunity":"opportunities"} for members`:"More opportunities for members"}</b><p class="mute">${C.pending?"You'll see them all once the team approves your account.":"Join free to see them all, with deadlines, details and how to apply."}</p></div>${C.pending?"":`<a class="btn sun" href="#join">Join the network</a>`}</div>`;
 }
 const visibleOpps=()=>C.opps.filter(o=>o.status==="published"||(isTeam()&&o.status==="pending")||(C.me&&o.submitted_by&&(o.submitted_by===C.me.id||o.submitted_by==="me")&&o.status==="pending"));
 const soonOpps=()=>visibleOpps().filter(o=>o.status==="published"&&o.deadline&&isOpen(o)).sort((a,b)=>a.deadline<b.deadline?-1:1);
@@ -1581,11 +1621,12 @@ function vModule(id){
  return `<div class="lesson"><a href="#learn-courses" class="mute" style="text-decoration:none">← All courses</a><h1 style="font-size:clamp(1.7rem,3.4vw,2.3rem);margin-top:10px;font-weight:800">${esc(m.t)}</h1><div class="prog" style="margin-top:14px"><i style="width:${modPct(m)}%"></i></div>${steps}<div class="card">${body}</div></div>`;
 }
 let OF={kind:"All",region:"All",show:"open",q:""};
-function vOpps(){
+function vOpps(id){
+ if(oppWalled())return vOppsVisitor(id);
  let list=visibleOpps().filter(o=>(OF.kind==="All"||o.kind===OF.kind)&&(OF.region==="All"||o.region===OF.region));
  if(OF.show==="open")list=list.filter(isOpen);if(OF.show==="saved")list=list.filter(o=>C.saved.has(o.id));
  if(OF.q){const q=OF.q.toLowerCase();list=list.filter(o=>[o.title,o.org,o.summary,o.who,o.kind,o.region].join(" ").toLowerCase().includes(q))}
- list.sort((a,b)=>{const pa=a.status==="pending"?0:1,pb=b.status==="pending"?0:1;if(pa!==pb)return pa-pb;const da=a.deadline&&isOpen(a)?a.deadline:"9999",db=b.deadline&&isOpen(b)?b.deadline:"9999";return da<db?-1:da>db?1:0});
+ list.sort((a,b)=>{const pa=a.status==="pending"?0:1,pb=b.status==="pending"?0:1;if(pa!==pb)return pa-pb;const ii=iynFirst(a,b);if(ii)return ii;const da=a.deadline&&isOpen(a)?a.deadline:"9999",db=b.deadline&&isOpen(b)?b.deadline:"9999";return da<db?-1:da>db?1:0});
  return `<div class="ph"><div><span class="kick">Grants and opportunities</span><h1 style="margin-top:6px">Opportunities</h1><p>Grants, exchanges, fellowships and awards for young islanders, sorted by deadline. Save the ones you like and add deadlines to your calendar.</p></div>${C.me?`<button class="btn sun" data-suggest="1">${IC.plus} Suggest one</button>`:""}</div>
  <div class="filters"><div class="frow"><label class="sr" for="oq">Search opportunities</label><input type="search" id="oq" placeholder="Search, e.g. climate, travel, Pacific" value="${esc(OF.q)}">
   <label class="sr" for="oreg">Region</label><select id="oreg"><option value="All">All regions</option>${OPP_REGIONS.map(r=>`<option${OF.region===r?" selected":""}>${r}</option>`).join("")}</select>
@@ -1900,7 +1941,7 @@ function route(){
  else if(b==="home")html=vHome();
  else if(b==="learn")html=a&&a!=="courses"?vModule(a):vLearn(a);
  else if(b==="talk"){html=vTalk(a);cur="learn"}
- else if(b==="opportunities")html=vOpps();
+ else if(b==="opportunities")html=vOpps(oppWalled()?a:null);
  else if(b==="community")html=vCommunity(a||null);
  else if(b==="events")html=vEvents();
  else if(b==="news"){html=vNews();cur=""}
