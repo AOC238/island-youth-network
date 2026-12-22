@@ -654,6 +654,13 @@ button.h-chip.dark:hover{background:#03466b}
 .h-hero.pub .h-chips{left:auto}
 @media (max-width:860px){.h-hero.pub{min-height:0;display:flex;flex-direction:column}.h-hero.pub .h-mapbox{height:62vh;min-height:320px}.h-cta{position:relative;left:auto;bottom:auto;max-width:none;margin:12px;box-shadow:inset 0 0 0 1px #e2ecef}.h-hero.pub .h-chips{display:none}}
 
+.h-hint{display:none}
+@media (max-width:860px){
+ .h-hero.pub .h-mapbox{height:min(56vh,420px);min-height:300px}
+ .h-hint{display:block;position:absolute;left:12px;bottom:12px;z-index:2;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.9);font-size:.76rem;color:#4a6274;pointer-events:none}
+ .h-hero.pub .h-zoom button{width:40px;height:40px}
+}
+
 .topbar .me-a{text-decoration:none;display:inline-flex}
 @media (prefers-color-scheme:dark){.lgn{filter:brightness(0) invert(1)}}
 </style>
@@ -1284,7 +1291,7 @@ function h_vMap(){
    <image href="assets/world.svg" x="0" y="0" width="${MAPW}" height="${MAPH}" preserveAspectRatio="none"/>${h_mapMarkers()}</svg>
   <div class="h-zoom"><button data-hzoom="in" aria-label="Zoom in">+</button><button data-hzoom="out" aria-label="Zoom out">−</button><button data-hzoom="reset" aria-label="Back to the starting view">⤢</button></div>
   ${h_mapPanel()}
-  ${H.mode==="pub"?`<div class="h-chips"><span class="h-chip">${isl.length} islands in ${H.map.regions.length} regions · island level, never personal locations · Natural Earth</span></div>`:`<div class="h-chips">${newest?`<button class="h-chip dark" data-hsel="${(isl.find(x=>x.name===newest.name)||{}).id||""}"><span aria-hidden="true">✦</span>Newest island on the map: ${esc(newest.name)}</button>`:""}${!isl.length?`<span class="h-chip dark">Your island appears here as members join</span>`:""}<span class="h-chip">Island-level only, never personal locations${H.map.unplaced?` · ${H.map.unplaced} not mapped yet`:""} · Natural Earth</span></div>`}
+  ${H.mode==="pub"?`<div class="h-chips"><span class="h-chip">${isl.length} islands in ${H.map.regions.length} regions · island level, never personal locations · Natural Earth</span></div><span class="h-hint">Drag to explore · pinch or use + to zoom</span>`:`<div class="h-chips">${newest?`<button class="h-chip dark" data-hsel="${(isl.find(x=>x.name===newest.name)||{}).id||""}"><span aria-hidden="true">✦</span>Newest island on the map: ${esc(newest.name)}</button>`:""}${!isl.length?`<span class="h-chip dark">Your island appears here as members join</span>`:""}<span class="h-chip">Island-level only, never personal locations${H.map.unplaced?` · ${H.map.unplaced} not mapped yet`:""} · Natural Earth</span></div>`}
   <ul class="sr">${isl.map(i=>`<li><button data-hsel="${i.id}">${esc(i.name)}${H.mode==="pub"?`, ${esc(i.region)}`:`, ${i.members} member${i.members===1?"":"s"}`}</button></li>`).join("")}</ul></div>`;
 }
 
@@ -1414,6 +1421,8 @@ function hmapFit(){const el=$("hmap-svg");if(!el)return false;const r=el.getBoun
  const g=document.querySelector(".h-glass"),gr=g&&innerWidth>860?g.getBoundingClientRect():null,left=gr?gr.right-r.left+24:40,A=Math.max(200,r.width-left-24);
  const pts=((H.map&&H.map.islands)||[]).map(i=>mapXY(i.lat,i.lon));let x0=(-28+180)/360*MAPW,x1=(152+180)/360*MAPW,y0=(LAT_N-62)/(LAT_N-LAT_S)*MAPH,y1=(LAT_N+10)/(LAT_N-LAT_S)*MAPH;
  pts.forEach(([x,y])=>{x0=Math.min(x0,x-50);x1=Math.max(x1,x+50);y0=Math.min(y0,y-60);y1=Math.max(y1,y+60)});x0=Math.max(0,x0);x1=Math.min(MAPW,x1);
+ if(innerWidth<=860&&pts.length){let ya=1e9,yb=-1e9;pts.forEach(([,y])=>{ya=Math.min(ya,y-40);yb=Math.max(yb,y+40)});const sp=Math.min((r.height-24)/(yb-ya),r.width/280);const vw=r.width/sp,vh=r.height/sp,cx=(15+180)/360*MAPW;
+  H.view={x:Math.max(0,Math.min(MAPW-vw,cx-vw/2)),y:(ya+yb)/2-vh/2,w:vw,h:vh};H.fitted=true;return true}
  const B=r.height-(document.querySelector(".h-cta")?150:70);let s=Math.min(A/(x1-x0),B/(y1-y0),r.width/(MAPW*.55));
  const w=r.width/s,h=r.height/s,cy=(y0+y1)/2+35/s;H.view={x:x0-left/s,y:cy-h/2,w,h};H.fitted=true;return true}
 function hmapSet(v){const r=H.view.w/H.view.h||MAPR;v.w=Math.max(120,Math.min(MAPW*1.6,v.w));v.h=v.w/r;v.x=Math.max(-v.w*.6,Math.min(MAPW-v.w*.4,v.x));v.y=Math.max(-v.h*.2,Math.min(MAPH-v.h*.8,v.y));H.view=v}
@@ -1421,8 +1430,13 @@ function hmapZoom(f,cx,cy){const v={...H.view};cx=cx??v.x+v.w/2;cy=cy??v.y+v.h/2
 function hmapDraw(){const svg=$("hmap-svg");if(!svg)return;if(!H.fitted)hmapFit();const v=H.view;svg.setAttribute("viewBox",`${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}`);svg.querySelectorAll(".h-mk").forEach(n=>n.remove());svg.insertAdjacentHTML("beforeend",h_mapMarkers());hmapPlacePop()}
 function hmapFocus(i){const [x,y]=mapXY(i.lat,i.lon),v=H.view;if(x>v.x+v.w*.1&&x<v.x+v.w*.9&&y>v.y+v.h*.1&&y<v.y+v.h*.9)return;hmapSet({...v,x:x-v.w/2,y:y-v.h/2})}
 let hdrag=null;
-document.addEventListener("pointerdown",e=>{const svg=e.target.closest&&e.target.closest("#hmap-svg");if(!svg||e.target.closest(".h-mk"))return;hdrag={x:e.clientX,y:e.clientY,v:{...H.view},s:H.view.w/svg.clientWidth,moved:false};svg.setPointerCapture(e.pointerId)});
-document.addEventListener("pointermove",e=>{if(!hdrag)return;const dx=e.clientX-hdrag.x,dy=e.clientY-hdrag.y;if(Math.abs(dx)+Math.abs(dy)>3)hdrag.moved=true;hmapSet({...hdrag.v,x:hdrag.v.x-dx*hdrag.s,y:hdrag.v.y-dy*hdrag.s});const svg=$("hmap-svg");if(svg){const v=H.view;svg.setAttribute("viewBox",`${v.x} ${v.y} ${v.w} ${v.h}`)}});
+const hpts=new Map();let hpinch=null;
+document.addEventListener("pointerdown",e=>{const svg=e.target.closest&&e.target.closest("#hmap-svg");if(!svg)return;hpts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(hpts.size===2){const [a,b]=[...hpts.values()];hpinch={d:Math.hypot(a.x-b.x,a.y-b.y),v:{...H.view}};hdrag=null}},true);
+document.addEventListener("pointermove",e=>{if(!hpts.has(e.pointerId))return;hpts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(hpinch&&hpts.size===2){const svg=$("hmap-svg");if(!svg)return;const [a,b]=[...hpts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);if(!d)return;const r=svg.getBoundingClientRect(),f=d/hpinch.d,v0=hpinch.v,mx=(a.x+b.x)/2-r.left,my=(a.y+b.y)/2-r.top,ux=v0.x+mx/r.width*v0.w,uy=v0.y+my/r.height*v0.h;
+ hmapSet({x:ux-(ux-v0.x)/f,y:uy-(uy-v0.y)/f,w:v0.w/f,h:v0.h/f});const v=H.view;svg.setAttribute("viewBox",`${v.x} ${v.y} ${v.w} ${v.h}`)}},true);
+const hup=e=>{hpts.delete(e.pointerId);if(hpinch&&hpts.size<2){hpinch=null;hmapDraw()}};document.addEventListener("pointerup",hup,true);document.addEventListener("pointercancel",hup,true);
+document.addEventListener("pointerdown",e=>{const svg=e.target.closest&&e.target.closest("#hmap-svg");if(!svg||e.target.closest(".h-mk")||hpinch)return;hdrag={x:e.clientX,y:e.clientY,v:{...H.view},s:H.view.w/svg.clientWidth,moved:false};svg.setPointerCapture(e.pointerId)});
+document.addEventListener("pointermove",e=>{if(!hdrag||hpinch)return;const dx=e.clientX-hdrag.x,dy=e.clientY-hdrag.y;if(Math.abs(dx)+Math.abs(dy)>3)hdrag.moved=true;hmapSet({...hdrag.v,x:hdrag.v.x-dx*hdrag.s,y:hdrag.v.y-dy*hdrag.s});const svg=$("hmap-svg");if(svg){const v=H.view;svg.setAttribute("viewBox",`${v.x} ${v.y} ${v.w} ${v.h}`)}});
 document.addEventListener("pointerup",()=>{if(hdrag&&hdrag.moved)hmapDraw();hdrag=null});
 document.addEventListener("wheel",e=>{const svg=e.target.closest&&e.target.closest("#hmap-svg");if(!svg||!(e.ctrlKey||e.metaKey))return;e.preventDefault();const r=svg.getBoundingClientRect(),v=H.view;hmapZoom(e.deltaY<0?1.25:0.8,v.x+(e.clientX-r.left)/r.width*v.w,v.y+(e.clientY-r.top)/r.height*v.h)},{passive:false});
 document.addEventListener("keydown",e=>{const g=e.target.closest&&e.target.closest(".h-mk");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();g.dispatchEvent(new MouseEvent("click",{bubbles:true}))}});
