@@ -1093,7 +1093,7 @@ let curTab="home";
 function drawNav(cur){
  const u=unreadAll();
  const a=t=>`<a href="#${t[0]}" aria-current="${cur===t[0]?"page":"false"}">${IC[t[2]]}<span>${t[1]}</span>${t[0]==="community"&&u?`<span class="dot" aria-label="${u} unread">${u>99?"99+":u}</span>`:""}</a>`;
- $("nav1").innerHTML=TABS.map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play"&&t[0]!=="delegations").map(a).join("");
+ $("nav1").innerHTML=TABS.filter(t=>t[0]!=="delegations"||dgPortal()).map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play"&&t[0]!=="delegations").map(a).join("");
  $("side-me").innerHTML=C.me?`${av(C.me.name,"",false,C.me.id)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
  $("side-me").href=C.me?"#profile":"#join";
  $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):C.pending?`<span class="btn sm">Pending</span>`:`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":C.pending?"#profile":"#join";
@@ -1957,6 +1957,10 @@ const DG_OUT={offer:"Place offered",waitlist:"On the waiting list",decline:"Not 
 const DG_Q=["Why do you want to join this delegation? *","What is the biggest issue facing your island right now? *","What would you bring to the group? *","How will you share what you learn with your island? *","Is there anything we should know to help you take part?"];
 const dgOk=r=>{if(r.error)throw r.error;return r.data};
 const dgGet=id=>DG.list.find(d=>d.id===id);
+/* people apply at #opportunities-apply/<id>; the private area at #delegations-<id> is for accepted delegates and the team */
+const dgCur=()=>(location.hash.match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/)||[""])[0];
+const dgPub=id=>"#opportunities-apply/"+id;
+const dgPortal=()=>isTeam()||DG.mine.size>0;
 const dgIn=id=>DG.mine.has(id)||isTeam();
 const dgToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Dublin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const dgOpen=d=>d.status==="open"&&(!d.apply_by||d.apply_by>=dgToday());
@@ -1998,7 +2002,7 @@ async function dgLoad(id){
 }
 function dgNeed(id){
  if(DG.d[id])return true;
- if(!DG.busy[id]){DG.busy[id]=true;dgLoad(id).catch(e=>{DG.d[id]={err:friendly(e),items:[]}}).finally(()=>{delete DG.busy[id];if(curRoute()==="delegations")rerender()})}
+ if(!DG.busy[id]){DG.busy[id]=true;dgLoad(id).catch(e=>{DG.d[id]={err:friendly(e),items:[]}}).finally(()=>{delete DG.busy[id];if(["delegations","opportunities"].includes(curRoute()))rerender()})}
  return false;
 }
 /* do something, then reload this delegation and redraw */
@@ -2048,28 +2052,39 @@ async function dgFormSubmit(form){
 function dgCard(d){
  const a=DG.apps[d.id],inn=DG.mine.has(d.id);
  const mine=inn?'<span class="tag ok">You\'re in this delegation</span>':a&&a.status==="submitted"?`<span class="tag">${a.outcome==="offer"&&!a.response?"You've been offered a place":a.outcome?DG_OUT[a.outcome]:"You've applied"}</span>`:"";
- return `<a class="card opp" href="#delegations-${esc(d.id)}" style="--k:var(--teal);text-decoration:none;color:inherit">
+ return `<a class="card opp" href="${dgIn(d.id)?"#delegations-"+esc(d.id):dgPub(esc(d.id))}" style="--k:var(--teal);text-decoration:none;color:inherit">
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${dgStatusTag(d)}<span class="tag">${esc(d.format)}</span>${dgOpen(d)&&d.apply_by?dlBadge({deadline:d.apply_by}):""}${mine}</div>
   <div><h3>${esc(d.title)}</h3><p class="mute" style="margin-top:2px">${esc([dgDates(d),d.place].filter(Boolean).join(" · "))}</p></div>
   ${d.summary?`<p>${esc(d.summary)}</p>`:""}<span style="font-weight:700;color:var(--link)">${inn||(isTeam()&&d.status!=="draft")?"Open delegation":isTeam()?"Finish setting up":dgOpen(d)&&!a?"Read more and apply":"Read more"} →</span></a>`;
 }
 /* shown at the top of Opportunities and on the home page */
 function dgStrip(){
- const l=DG.list.filter(d=>dgOpen(d)&&!DG.mine.has(d.id));
- return `${l.length?`<h2 class="sec-h" style="margin:0 0 12px">Join a delegation</h2><div class="opps" style="margin-bottom:12px">${l.map(dgCard).join("")}</div>`:""}${DG.list.length||isTeam()?`<p style="margin-bottom:22px"><a href="#delegations" style="font-weight:700">${isTeam()?"Manage delegations":"See all delegations"} →</a></p>`:""}`;
+ const l=DG.list.filter(d=>!DG.mine.has(d.id)&&(dgOpen(d)||(d.status!=="finished"&&d.status!=="draft"&&DG.apps[d.id]&&DG.apps[d.id].status==="submitted")));
+ return `${l.length?`<h2 class="sec-h" style="margin:0 0 12px">Join a delegation</h2><div class="opps" style="margin-bottom:12px">${l.map(dgCard).join("")}</div>`:""}${dgPortal()?`<p style="margin-bottom:22px"><a href="#delegations" style="font-weight:700">${isTeam()?"Manage delegations":"Go to your delegation"} →</a></p>`:""}`;
 }
 function dgHome(){
  if(!C.me)return"";const l=DG.list.filter(d=>d.status!=="finished"&&(DG.mine.has(d.id)||(DG.apps[d.id]&&DG.apps[d.id].outcome==="offer"&&!DG.apps[d.id].response)));
  return l.length?`<section style="margin-bottom:20px"><h2 class="sec-h" style="margin:0 0 12px">Your delegation${l.length>1?"s":""}</h2><div class="opps">${l.map(dgCard).join("")}</div></section>`:"";
 }
 function vDelegations(){
- const mine=DG.list.filter(d=>DG.mine.has(d.id)),rest=DG.list.filter(d=>!DG.mine.has(d.id));
+ if(!dgPortal())return dgNoEntry();
+ const mine=DG.list.filter(d=>DG.mine.has(d.id)),rest=isTeam()?DG.list.filter(d=>!DG.mine.has(d.id)):[];
  const sec=(t,l)=>l.length?`<h2 class="sec-h" style="margin:26px 0 12px">${t}</h2><div class="opps">${l.map(dgCard).join("")}</div>`:"";
- return `<div class="ph"><div><span class="kick">Delegations</span><h1 style="margin-top:6px">Delegations</h1><p>Represent your island at international events, online or in person, with training and support from the network.</p></div>${isTeam()&&LIVE?`<button class="btn sun" data-dg="new">${IC.plus} New delegation</button>`:""}</div>
+ return `<div class="ph"><div><span class="kick">Delegations</span><h1 style="margin-top:6px">Delegations</h1><p>${isTeam()?"Set up a delegation, choose who goes, and run it from here. Members see a delegation here only once they've accepted a place; applications come in through Opportunities.":"Everything you need before, during and after the event."}</p></div>${isTeam()&&LIVE?`<button class="btn sun" data-dg="new">${IC.plus} New delegation</button>`:""}</div>
  ${!LIVE?`<p class="empty">Delegations work once the app is connected to its database.</p>`:DG.error?`<p class="empty">${esc(DG.error)}</p>`:DG.list.length?"":`<p class="empty">No delegations are open yet. New calls will be posted here.</p>`}
  ${sec("Your delegations",mine)}${sec("Open for applications",rest.filter(dgOpen))}${sec("Drafts",rest.filter(d=>d.status==="draft"))}${sec("Closed",rest.filter(d=>d.status!=="draft"&&!dgOpen(d)))}`;
 }
 
+function dgNoEntry(){return `<div class="ph"><div><span class="kick">Delegations</span><h1 style="margin-top:6px">For delegates</h1><p>This area opens once you've been accepted onto a delegation. You can see open calls, and apply, in Opportunities.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><a class="btn sun" href="#opportunities">See opportunities</a>${C.me?"":`<a class="btn" href="#signin">Sign in</a>`}</div></div></div>`}
+/* ---------- the public page: information and the application form ---------- */
+function vDgApply(id){
+ const d=dgGet(id),back='<p style="margin-bottom:10px"><a href="#opportunities">← All opportunities</a></p>';
+ if(!d)return `${back}<div class="ph"><div><h1>Not open yet</h1><p>This call isn't published, or it has been removed.</p></div></div>`;
+ const ready=dgNeed(id),D=DG.d[id];
+ return `${back}${isTeam()?`<div class="banner"><span>This is what applicants see.</span><a class="btn sm" href="#delegations-${id}">Manage this delegation</a></div>`:""}
+ <div class="ph" style="margin-bottom:18px"><div><div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag iyn">Island Youth Network</span>${dgStatusTag(d)}<span class="tag">${esc(d.format)}</span></div><h1 style="margin-top:8px">${esc(d.title)}</h1><p>${esc([dgDates(d),d.place].filter(Boolean).join(" · "))}</p></div></div>
+ ${!ready?`<p class="empty">Loading…</p>`:D.err?`<p class="err">${esc(D.err)}</p><button class="btn sm" data-dg="retry|${id}">Try again</button>`:dgInfo(d,D,true)}`;
+}
 /* ---------- one delegation ---------- */
 function dgTabs(d){
  const t=[["info","About"]];
@@ -2079,12 +2094,13 @@ function dgTabs(d){
 }
 function vDelegation(a){
  const [id,sub]=a.split("/"),d=dgGet(id);
+ if(!dgIn(id))return dgNoEntry();
  if(!d)return `<div class="ph"><div><h1>Delegation not found</h1><p>${C.me?"It may have been removed.":"It may not be open yet. If you're a member, sign in first."} <a href="#delegations">See all delegations</a></p></div></div>`;
  const tabs=dgTabs(d),tab=tabs.some(t=>t[0]===sub)?sub:"info",ready=dgNeed(id),D=DG.d[id];
  const V={info:dgInfo,applications:dgApps,people:dgPeople,reading:dgReading,documents:dgDocs,travel:dgTravel,sessions:dgSessions,reports:dgReports};
  return `<p style="margin-bottom:10px"><a href="#delegations">← All delegations</a></p>
  <div class="ph" style="margin-bottom:14px"><div><div style="display:flex;gap:8px;flex-wrap:wrap">${dgStatusTag(d)}<span class="tag">${esc(d.format)}</span></div><h1 style="margin-top:8px">${esc(d.title)}</h1><p>${esc([dgDates(d),d.place].filter(Boolean).join(" · "))}</p></div>
-  ${isTeam()?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-dg="edit|${id}">Edit</button><button class="btn sm" data-dg="copy|${id}">Reuse for another event</button><button class="btn sm" data-dg="link|${id}">Copy link</button></div>`:""}</div>
+  ${isTeam()?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-dg="edit|${id}">Edit</button><button class="btn sm" data-dg="copy|${id}">Reuse for another event</button><a class="btn sm" href="${dgPub(id)}">See the application page</a><button class="btn sm" data-dg="link|${id}">Copy application link</button></div>`:""}</div>
  ${tabs.length>1?`<nav class="dgtabs" aria-label="Delegation sections">${tabs.map(t=>`<a href="#delegations-${id}${t[0]==="info"?"":"/"+t[0]}" aria-current="${t[0]===tab?"page":"false"}">${t[1]}${t[0]==="applications"&&D&&D.apps?` (${D.apps.filter(x=>x.status==="submitted").length})`:""}</a>`).join("")}</nav>`:""}
  ${!ready?`<p class="empty">Loading…</p>`:D.err?`<p class="err">${esc(D.err)}</p><button class="btn sm" data-dg="retry|${id}">Try again</button>`:V[tab](d,D)}`;
 }
@@ -2095,18 +2111,23 @@ const dgDue=x=>x?`<span class="dl${daysLeft(x)<=7?" soon":""}">${daysLeft(x)<0?"
 const dgName=(D,u)=>{const p=(D.people||[]).find(x=>x.user_id===u)||(D.all||[]).find(x=>x.id===u);return p?p.name:u===myId()?C.me.name:"A former delegate"};
 const dgHead=(t,p,b)=>`<div class="dgh"><div><h2>${t}</h2>${p?`<p class="mute">${p}</p>`:""}</div>${b||""}</div>`;
 
-function dgInfo(d,D){
+function dgInfo(d,D,pub){
+ const ed=isTeam()&&!pub;
  const about=D.items.filter(i=>i.section==="about"),upd=D.items.filter(i=>i.section==="update").reverse();
- return `${dgIn(d.id)&&(upd.length||isTeam())?`<div class="card" style="margin-bottom:18px">${dgHead("Updates for the delegation","Only delegates and the team see these.",isTeam()?`<button class="btn sm" data-dg="item|${d.id}|update">${IC.plus} Post an update</button>`:"")}${upd.map(i=>`<div class="dgi"><div><b>${esc(i.title)}</b><p class="mute">${esc(ago(i.created_at))}</p>${i.note?`<p class="dgt">${dgText(i.note)}</p>`:""}</div><div class="dga">${dgFileBtn(i)}${dgItemTeam(i)}</div></div>`).join("")||dgEmpty("No updates yet.")}</div>`:""}
+ return `${!pub&&dgIn(d.id)&&(upd.length||isTeam())?`<div class="card" style="margin-bottom:18px">${dgHead("Updates for the delegation","Only delegates and the team see these.",isTeam()?`<button class="btn sm" data-dg="item|${d.id}|update">${IC.plus} Post an update</button>`:"")}${upd.map(i=>`<div class="dgi"><div><b>${esc(i.title)}</b><p class="mute">${esc(ago(i.created_at))}</p>${i.note?`<p class="dgt">${dgText(i.note)}</p>`:""}</div><div class="dga">${dgFileBtn(i)}${dgItemTeam(i)}</div></div>`).join("")||dgEmpty("No updates yet.")}</div>`:""}
  <div class="grid2"><div class="card">${d.summary?`<p style="font-size:1.08rem;font-weight:600">${esc(d.summary)}</p>`:""}${d.details?`<p class="dgt" style="margin-top:12px">${dgText(d.details)}</p>`:""}
   <dl class="dgdl">${[["When",dgDates(d)],["Where",d.place],["Places",d.places],["Who can apply",d.who],["What's covered",d.offer],["Apply by",d.apply_by?fmtD(d.apply_by)+", end of the day (Irish time)":""]].filter(x=>x[1]).map(x=>`<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join("")}</dl>
-  ${about.length||isTeam()?dgHead("Information",isTeam()?"Everyone can open these once the delegation is published.":"",isTeam()?`<button class="btn sm" data-dg="item|${d.id}|about">${IC.plus} Add information</button>`:""):""}${about.map(i=>`<div class="dgi"><div><b>${esc(i.title)}</b>${i.note?`<p class="dgt">${dgText(i.note)}</p>`:""}</div><div class="dga">${dgFileBtn(i)}${dgItemTeam(i)}</div></div>`).join("")}</div>
- <div>${dgApplyBox(d)}</div></div>`;
+  ${about.length||ed?dgHead("Information",ed?"Everyone can open these once the delegation is published.":"",ed?`<button class="btn sm" data-dg="item|${d.id}|about">${IC.plus} Add information</button>`:""):""}${about.map(i=>`<div class="dgi"><div><b>${esc(i.title)}</b>${i.note?`<p class="dgt">${dgText(i.note)}</p>`:""}</div><div class="dga">${dgFileBtn(i)}${ed?dgItemTeam(i):""}</div></div>`).join("")}</div>
+ <div>${pub?dgApplyBox(d):dgSideBox(d)}</div></div>`;
+}
+function dgSideBox(d){
+ if(!isTeam())return `<div class="card"><h2 style="font-size:1.25rem">You're in this delegation</h2><p style="margin-top:6px">Use the tabs above for the reading, sessions and everything else you need.</p></div>`;
+ return `<div class="card"><h2 style="font-size:1.25rem">Applications</h2><p style="margin-top:6px">${d.status==="draft"?"This is a draft. Set it to Open, with Edit, to publish the call in Opportunities.":dgOpen(d)?"The call is live in Opportunities.":"The call is closed."} Members don't see this delegation area until they accept a place.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><a class="btn sm pri" href="#delegations-${d.id}/applications">Review applications</a></div></div>`;
 }
 const dgDraftKey=id=>"iyn-dg-"+id+"-"+(myId()||"");
 function dgApplyBox(d){
  const a=DG.apps[d.id],box=(t,p,x="")=>`<div class="card"><h2 style="font-size:1.25rem">${t}</h2><p style="margin-top:6px">${p}</p>${x}</div>`;
- if(DG.mine.has(d.id))return box("You're in this delegation","Use the tabs above for the reading, sessions and everything else you need.");
+ if(DG.mine.has(d.id))return box("You're in this delegation","The reading, sessions and everything else you need are in your delegation area.",`<a class="btn sun" href="#delegations-${d.id}" style="margin-top:14px">Open my delegation</a>`);
  if(a&&a.status==="submitted"){
   const wd=a.response?"":`<button class="linkbtn" data-dg="withdraw|${d.id}" style="margin-top:14px">Withdraw my application</button>`;
   if(a.outcome==="offer"&&!a.response)return box("You've been offered a place 🎉","Please confirm so we can plan, or let us know if you can't take part.",`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn sun" data-dg="accept|${d.id}">Accept my place</button><button class="btn" data-dg="refuse|${d.id}">I can't take part</button></div>`);
@@ -2262,18 +2283,18 @@ const dgSure=(el,t)=>{if(el.dataset.sure)return true;el.dataset.sure=1;const o=e
 /* ---------- interaction ---------- */
 document.addEventListener("click",async e=>{
  const el=e.target.closest("[data-dg]");if(!el)return;
- const [k,a,b]=el.dataset.dg.split("|"),cur=(decodeURIComponent(location.hash).split("-").slice(1).join("-")||"").split("/")[0],d=dgGet(cur),D=DG.d[cur]||{};
+ const [k,a,b]=el.dataset.dg.split("|"),cur=dgCur(),d=dgGet(cur),D=DG.d[cur]||{};
  const it=()=>D.items.find(x=>x.id===a),ss=()=>D.sessions.find(x=>x.id===a),rp=()=>D.reports.find(x=>x.id===a);
  switch(k){
   case"new":return dgSettings();case"edit":return dgSettings(d);case"copy":return dgCopyForm(d);
-  case"link":return dgCopyText(location.href.split("#")[0]+"#delegations-"+a,d.status==="draft"?"Link copied. It works for others once you open the delegation.":"Link copied. Share it or add it to oilean.ie.");
+  case"link":return dgCopyText(location.href.split("#")[0]+dgPub(a),d.status==="draft"?"Link copied. It works for others once you open the delegation.":"Link copied. Share it or add it to oilean.ie.");
   case"retry":delete DG.d[a];return rerender();
-  case"join":case"signin":store.set("iyn-next","#delegations-"+a);location.hash=k==="join"?"#join":"#signin";return;
+  case"join":case"signin":store.set("iyn-next",dgPub(a));location.hash=k==="join"?"#join":"#signin";return;
   case"file":return dgOpenFile(a);
   case"filter":DG.filter=a;return rerender();
   case"reapply":DG.editing=true;return rerender();
   case"withdraw":if(dgSure(el,"Tap again to withdraw"))dgAct(a,async()=>dgOk(await sb.rpc("dg_withdraw",{d:a})),"Application withdrawn",true);return;
-  case"accept":return dgAct(a,async()=>dgOk(await sb.rpc("dg_respond",{d:a,p_accept:true})),"You're in! Have a look at the reading to get started.",true);
+  case"accept":if(await dgAct(a,async()=>dgOk(await sb.rpc("dg_respond",{d:a,p_accept:true})),"You're in! Have a look at the reading to get started.",true))location.hash="#delegations-"+a;return;
   case"refuse":if(dgSure(el,"Tap again to turn it down"))dgAct(a,async()=>dgOk(await sb.rpc("dg_respond",{d:a,p_accept:false})),"Thanks for letting us know",true);return;
   case"release":if(dgSure(el,"Tap again to tell applicants"))dgAct(a,async()=>dgOk(await sb.rpc("dg_release",{d:a})),"Released. Applicants can see their result now.");return;
   case"csv":return dgCsv(d,D);
@@ -2299,7 +2320,7 @@ document.addEventListener("click",async e=>{
  }
 });
 document.addEventListener("change",async e=>{
- const t=e.target,cur=(decodeURIComponent(location.hash).split("-").slice(1).join("-")||"").split("/")[0];
+ const t=e.target,cur=dgCur();
  if(t.dataset.dgtick)return dgAct(cur,async()=>dgOk(t.checked?await sb.from("delegation_ticks").insert({item_id:t.dataset.dgtick,user_id:C.me.id}):await sb.from("delegation_ticks").delete().eq("item_id",t.dataset.dgtick).eq("user_id",C.me.id)));
  if(t.dataset.dgstage){DG.openApp=t.dataset.dgstage;return dgAct(cur,async()=>dgOk(await sb.from("delegation_decisions").upsert({application_id:t.dataset.dgstage,stage:t.value,updated_at:new Date().toISOString()})),"Decision saved. Not released yet.")}
  if(t.dataset.dgup&&t.files[0]){toast("Sending…");return dgAct(cur,async()=>{const up=await dgUpload(cur,"people/"+C.me.id,t.files[0]);const r=await sb.from("delegation_uploads").insert({...up,item_id:t.dataset.dgup,user_id:C.me.id});if(r.error){await dgRemoveFiles([up.file_path]).catch(()=>{});throw r.error}},"Sent. Only you and the team can open it.")}
@@ -2315,7 +2336,7 @@ document.addEventListener("submit",async e=>{
   const b=f.querySelector("[type=submit]");b.disabled=true;
   try{dgOk(await sb.rpc("dg_apply",{d:id,p_answers:o,p_agree:true}));try{localStorage.removeItem(dgDraftKey(id))}catch(x){}DG.editing=false;await dgBase();route();toast("Application sent. Good luck!")}catch(x){err(friendly(x));b.disabled=false}return}
  if(f.id==="dgtravel"){const id=f.dataset.id,o={delegation_id:id,user_id:C.me.id,booked:$("dt-booked").checked,updated_at:new Date().toISOString()};DG_TR.forEach(x=>o[x[0]]=$("dt-"+x[0]).value.trim()||null);return dgAct(id,async()=>dgOk(await sb.from("delegation_travel").upsert(o)),"Travel saved")}
- if(f.classList.contains("dgreview")){const s=f.dataset.app,cur=(decodeURIComponent(location.hash).split("-").slice(1).join("-")||"").split("/")[0];DG.openApp=s;return dgAct(cur,async()=>dgOk(await sb.from("delegation_reviews").upsert({application_id:s,reviewer_id:C.me.id,score:+$("dr-"+s).value||null,note:$("dn-"+s).value.trim()||null,updated_at:new Date().toISOString()})),"Saved")}
+ if(f.classList.contains("dgreview")){const s=f.dataset.app,cur=dgCur();DG.openApp=s;return dgAct(cur,async()=>dgOk(await sb.from("delegation_reviews").upsert({application_id:s,reviewer_id:C.me.id,score:+$("dr-"+s).value||null,note:$("dn-"+s).value.trim()||null,updated_at:new Date().toISOString()})),"Saved")}
 });
 
 /* ============ router ============ */
@@ -2332,6 +2353,7 @@ function route(){
  else if(b==="home")html=vHome();
  else if(b==="learn")html=a&&a!=="courses"?vModule(a):vLearn(a);
  else if(b==="talk"){html=vTalk(a);cur="learn"}
+ else if(b==="opportunities"&&a.startsWith("apply/"))html=vDgApply(a.slice(6));
  else if(b==="opportunities")html=vOpps(oppWalled()?a:null);
  else if(b==="community")html=vCommunity(a||null);
  else if(b==="events")html=vEvents();
@@ -2343,7 +2365,7 @@ function route(){
  else html=vNotFound();
  curTab=cur;$("main").innerHTML=`<div class="${keepScroll?"":"fadein"}">${html}</div>`;drawNav(cur);
  const m=$("msgs");if(m)m.scrollTop=m.scrollHeight;
- if(b==="opportunities"&&a){const el=document.getElementById("opp-"+a);if(el){el.scrollIntoView({block:"start"});el.style.boxShadow="0 0 0 3px var(--sun)"}}else if(!keepScroll)window.scrollTo(0,0);
+ if(b==="opportunities"&&a&&!a.startsWith("apply/")){const el=document.getElementById("opp-"+a);if(el){el.scrollIntoView({block:"start"});el.style.boxShadow="0 0 0 3px var(--sun)"}}else if(!keepScroll)window.scrollTo(0,0);
  keepScroll=false;
 }
 const rerender=()=>{keepScroll=true;route()};
