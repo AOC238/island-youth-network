@@ -1093,7 +1093,7 @@ let curTab="home";
 function drawNav(cur){
  const u=unreadAll();
  const a=t=>`<a href="#${t[0]}" aria-current="${cur===t[0]?"page":"false"}">${IC[t[2]]}<span>${t[1]}</span>${t[0]==="community"&&u?`<span class="dot" aria-label="${u} unread">${u>99?"99+":u}</span>`:""}</a>`;
- $("nav1").innerHTML=TABS.filter(t=>t[0]!=="delegations"||dgPortal()).map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play"&&t[0]!=="delegations").map(a).join("");
+ $("nav1").innerHTML=TABS.filter(t=>t[0]!=="play"&&(t[0]!=="delegations"||dgPortal())).map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play"&&t[0]!=="delegations").map(a).join("");
  $("side-me").innerHTML=C.me?`${av(C.me.name,"",false,C.me.id)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
  $("side-me").href=C.me?"#profile":"#join";
  $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):C.pending?`<span class="btn sm">Pending</span>`:`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":C.pending?"#profile":"#join";
