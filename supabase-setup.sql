@@ -1839,3 +1839,400 @@ begin
   if pat is null then return false; end if;
   return lower(t) ~ pat;
 end $function$;
+-- ===== Delegation manager (Dec 2026) =====
+-- Adds only: new tables, functions and one private file store. Nothing existing is changed or removed.
+-- Who sees what:
+--   everyone         published delegations and their "about" information
+--   an applicant     their own application, and its outcome once the team releases decisions
+--   delegates        reading, documents to send, sessions, reports and first-hand details of their own delegation
+--   the team         everything, including scores and notes, which applicants never see
+
+create table if not exists public.delegations (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (char_length(title) between 1 and 160),
+  format text not null default 'Virtual' check (format in ('Virtual','In person','Hybrid')),
+  place text check (char_length(place) <= 120),
+  timezone text not null default 'Europe/Dublin' check (char_length(timezone) <= 60),
+  starts_on date,
+  ends_on date,
+  dates_note text check (char_length(dates_note) <= 160),
+  summary text not null default '' check (char_length(summary) <= 600),
+  details text not null default '' check (char_length(details) <= 8000),
+  who text check (char_length(who) <= 400),
+  offer text check (char_length(offer) <= 600),
+  places integer check (places between 1 and 500),
+  apply_by date,
+  status text not null default 'draft' check (status in ('draft','open','closed','finished')),
+  questions jsonb not null default '[]'::jsonb check (jsonb_typeof(questions) = 'array'),
+  opportunity_id uuid references public.opportunities(id) on delete set null,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  check (ends_on is null or starts_on is null or ends_on >= starts_on)
+);
+create index if not exists delegations_opportunity_idx on public.delegations(opportunity_id);
+create index if not exists delegations_created_by_idx on public.delegations(created_by);
+
+create table if not exists public.delegation_applications (
+  id uuid primary key default gen_random_uuid(),
+  delegation_id uuid not null references public.delegations(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  answers jsonb not null default '{}'::jsonb,
+  status text not null default 'submitted' check (status in ('submitted','withdrawn')),
+  outcome text check (outcome in ('offer','waitlist','decline')),
+  outcome_at timestamptz,
+  response text check (response in ('accepted','declined')),
+  submitted_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (delegation_id, user_id)
+);
+create index if not exists delegation_applications_user_idx on public.delegation_applications(user_id);
+
+-- team only: the working decision, kept apart so applicants can't see it before it's released
+create table if not exists public.delegation_decisions (
+  application_id uuid primary key references public.delegation_applications(id) on delete cascade,
+  stage text not null default 'new' check (stage in ('new','shortlist','offer','waitlist','decline')),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.delegation_reviews (
+  application_id uuid not null references public.delegation_applications(id) on delete cascade,
+  reviewer_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  score integer check (score between 1 and 5),
+  note text check (char_length(note) <= 2000),
+  updated_at timestamptz not null default now(),
+  primary key (application_id, reviewer_id)
+);
+create index if not exists delegation_reviews_reviewer_idx on public.delegation_reviews(reviewer_id);
+
+create table if not exists public.delegation_members (
+  delegation_id uuid not null references public.delegations(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  role text not null default 'Delegate' check (char_length(role) between 1 and 60),
+  joined_at timestamptz not null default now(),
+  primary key (delegation_id, user_id)
+);
+create index if not exists delegation_members_user_idx on public.delegation_members(user_id);
+
+-- about = public information; the rest is for delegates
+create table if not exists public.delegation_items (
+  id uuid primary key default gen_random_uuid(),
+  delegation_id uuid not null references public.delegations(id) on delete cascade,
+  section text not null check (section in ('about','update','reading','document')),
+  title text not null check (char_length(title) between 1 and 200),
+  note text check (char_length(note) <= 4000),
+  url text check (url ~ '^https://'),
+  file_path text,
+  file_name text,
+  due_on date,
+  sort integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists delegation_items_delegation_idx on public.delegation_items(delegation_id);
+create index if not exists delegation_items_file_idx on public.delegation_items(file_path);
+
+create table if not exists public.delegation_ticks (
+  item_id uuid not null references public.delegation_items(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  done_at timestamptz not null default now(),
+  primary key (item_id, user_id)
+);
+create index if not exists delegation_ticks_user_idx on public.delegation_ticks(user_id);
+
+create table if not exists public.delegation_uploads (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.delegation_items(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  file_path text not null unique,
+  file_name text not null check (char_length(file_name) <= 200),
+  created_at timestamptz not null default now()
+);
+create index if not exists delegation_uploads_item_idx on public.delegation_uploads(item_id);
+create index if not exists delegation_uploads_user_idx on public.delegation_uploads(user_id);
+
+create table if not exists public.delegation_travel (
+  delegation_id uuid not null references public.delegations(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  arrival text check (char_length(arrival) <= 600),
+  departure text check (char_length(departure) <= 600),
+  staying text check (char_length(staying) <= 600),
+  needs text check (char_length(needs) <= 1000),
+  emergency text check (char_length(emergency) <= 300),
+  booked boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (delegation_id, user_id)
+);
+create index if not exists delegation_travel_user_idx on public.delegation_travel(user_id);
+
+create table if not exists public.delegation_sessions (
+  id uuid primary key default gen_random_uuid(),
+  delegation_id uuid not null references public.delegations(id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 200),
+  starts_at timestamptz not null,
+  ends_at timestamptz,
+  place text check (char_length(place) <= 160),
+  url text check (url ~ '^https://'),
+  note text check (char_length(note) <= 2000),
+  spots integer check (spots between 1 and 100),
+  check (ends_at is null or ends_at > starts_at)
+);
+create index if not exists delegation_sessions_delegation_idx on public.delegation_sessions(delegation_id);
+create table if not exists public.delegation_shifts (
+  session_id uuid not null references public.delegation_sessions(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  primary key (session_id, user_id)
+);
+create index if not exists delegation_shifts_user_idx on public.delegation_shifts(user_id);
+
+create table if not exists public.delegation_reports (
+  id uuid primary key default gen_random_uuid(),
+  delegation_id uuid not null references public.delegations(id) on delete cascade,
+  user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
+  report_on date not null default current_date,
+  headline text not null check (char_length(headline) between 1 and 200),
+  happened text not null default '' check (char_length(happened) <= 4000),
+  islands text not null default '' check (char_length(islands) <= 4000),
+  next_steps text not null default '' check (char_length(next_steps) <= 2000),
+  share_ok boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists delegation_reports_delegation_idx on public.delegation_reports(delegation_id);
+create index if not exists delegation_reports_user_idx on public.delegation_reports(user_id);
+
+-- ---------- helpers ----------
+create or replace function public.is_delegate(d uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_team() or (public.is_member() and exists (
+    select 1 from public.delegation_members where delegation_id = d and user_id = auth.uid())) $$;
+
+create or replace function public.dg_item_delegation(i uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select delegation_id from public.delegation_items where id = i $$;
+create or replace function public.dg_session_delegation(s uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select delegation_id from public.delegation_sessions where id = s $$;
+
+-- files live at <delegation>/shared/<file> (team) and <delegation>/people/<user>/<file> (a delegate's own)
+create or replace function public.dg_own_file(p text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select split_part(p, '/', 2) = 'people' and split_part(p, '/', 3) = auth.uid()::text and split_part(p, '/', 4) <> ''
+     and exists (select 1 from public.delegation_members where delegation_id::text = split_part(p, '/', 1) and user_id = auth.uid()) $$;
+create or replace function public.dg_can_read_file(p text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.is_team()
+      or (split_part(p, '/', 2) = 'people' and split_part(p, '/', 3) = auth.uid()::text)
+      or exists (select 1 from public.delegation_items i join public.delegations d on d.id = i.delegation_id
+                  where i.file_path = p and split_part(p, '/', 2) = 'shared' and split_part(p, '/', 1) = d.id::text
+                    and (public.is_delegate(d.id) or (i.section = 'about' and d.status <> 'draft'))) $$;
+
+-- ---------- applying ----------
+create or replace function public.dg_apply(d uuid, p_answers jsonb, p_agree boolean) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare dg public.delegations; q jsonb; clean jsonb := '{}'; a text; rid uuid;
+begin
+  if not public.is_member() then raise exception 'Please join the network, and wait to be approved, before applying.'; end if;
+  select * into dg from public.delegations where id = d;
+  if dg.id is null or dg.status <> 'open' then raise exception 'This delegation isn''t open for applications.'; end if;
+  if dg.apply_by is not null and (now() at time zone 'Europe/Dublin')::date > dg.apply_by then
+    raise exception 'Applications have closed.'; end if;
+  if p_agree is not true then raise exception 'Please tick the box to agree before sending.'; end if;
+  if jsonb_typeof(p_answers) is distinct from 'object' then raise exception 'Something went wrong with your answers. Please try again.'; end if;
+  for q in select * from jsonb_array_elements(dg.questions) loop
+    a := btrim(coalesce(p_answers->>(q->>'q'), ''));
+    if a = '' and coalesce((q->>'req')::boolean, false) then raise exception 'Please answer: %', q->>'q'; end if;
+    if char_length(a) > 3000 then raise exception 'Please shorten your answer to: %', q->>'q'; end if;
+    clean := clean || jsonb_build_object(q->>'q', a);
+  end loop;
+  if exists (select 1 from public.delegation_members where delegation_id = d and user_id = auth.uid()) then
+    raise exception 'You''re already in this delegation.'; end if;
+  if exists (select 1 from public.delegation_applications where delegation_id = d and user_id = auth.uid() and outcome is not null) then
+    raise exception 'A decision has already been made on your application.'; end if;
+  insert into public.delegation_applications (delegation_id, user_id, answers) values (d, auth.uid(), clean)
+  on conflict (delegation_id, user_id) do update set answers = excluded.answers, status = 'submitted', updated_at = now()
+  returning id into rid;
+  return rid;
+end $$;
+
+create or replace function public.dg_withdraw(d uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.delegation_applications set status = 'withdrawn', updated_at = now()
+   where delegation_id = d and user_id = auth.uid() and response is null;
+  if not found then raise exception 'There''s no application to withdraw. If you''ve accepted a place, please contact the team.'; end if;
+end $$;
+
+create or replace function public.dg_respond(d uuid, p_accept boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare ap public.delegation_applications; dg public.delegations;
+begin
+  if not public.is_member() then raise exception 'Members only'; end if;
+  select * into dg from public.delegations where id = d for update;
+  select * into ap from public.delegation_applications where delegation_id = d and user_id = auth.uid() for update;
+  if ap.id is null or ap.status <> 'submitted' or ap.outcome is distinct from 'offer' or ap.response is not null then
+    raise exception 'There''s no offer waiting for an answer.'; end if;
+  if p_accept then
+    if dg.places is not null and (select count(*) from public.delegation_members where delegation_id = d) >= dg.places then
+      raise exception 'All the places have been filled. Please contact the team.'; end if;
+    insert into public.delegation_members (delegation_id, user_id) values (d, auth.uid()) on conflict do nothing;
+  end if;
+  update public.delegation_applications set response = case when p_accept then 'accepted' else 'declined' end, updated_at = now() where id = ap.id;
+end $$;
+
+-- ---------- team ----------
+create or replace function public.dg_applicants(d uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_team() then raise exception 'Team only'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'user_id', a.user_id, 'name', p.name, 'email', u.email, 'island', p.island,
+      'country', p.country, 'region', p.region, 'age_band', p.age_band, 'answers', a.answers, 'status', a.status, 'outcome', a.outcome,
+      'response', a.response, 'submitted_at', a.submitted_at, 'stage', coalesce(x.stage, 'new'),
+      'reviews', coalesce((select jsonb_agg(jsonb_build_object('reviewer_id', r.reviewer_id, 'name', rp.name, 'score', r.score, 'note', r.note) order by r.updated_at)
+                             from public.delegation_reviews r join public.profiles rp on rp.id = r.reviewer_id where r.application_id = a.id), '[]'::jsonb))
+      order by a.submitted_at)
+    from public.delegation_applications a join public.profiles p on p.id = a.user_id join auth.users u on u.id = a.user_id
+    left join public.delegation_decisions x on x.application_id = a.id where a.delegation_id = d), '[]'::jsonb);
+end $$;
+
+create or replace function public.dg_release(d uuid) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  if not public.is_team() then raise exception 'Team only'; end if;
+  update public.delegation_applications a set outcome = x.stage, outcome_at = now()
+    from public.delegation_decisions x
+   where x.application_id = a.id and a.delegation_id = d and a.status = 'submitted' and a.response is null
+     and x.stage in ('offer','waitlist','decline') and a.outcome is distinct from x.stage;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- names of the people in a delegation (emails for the team only)
+create or replace function public.dg_people(d uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_delegate(d) then raise exception 'Delegates only'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'name', p.name, 'island', p.island, 'role', m.role)
+      || case when public.is_team() then jsonb_build_object('email', u.email) else '{}'::jsonb end order by (m.role = 'Delegate'), p.name)
+    from public.delegation_members m join public.profiles p on p.id = m.user_id join auth.users u on u.id = m.user_id
+   where m.delegation_id = d), '[]'::jsonb);
+end $$;
+
+-- put yourself (or, for the team, anyone in the delegation) on a session, or take them off
+create or replace function public.dg_shift(s uuid, p_on boolean, p_user uuid default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare ses public.delegation_sessions; who uuid := coalesce(p_user, auth.uid());
+begin
+  select * into ses from public.delegation_sessions where id = s for update;
+  if ses.id is null or not public.is_delegate(ses.delegation_id) then raise exception 'Delegates only'; end if;
+  if who <> auth.uid() and not public.is_team() then raise exception 'You can only change your own sessions.'; end if;
+  if not p_on then delete from public.delegation_shifts where session_id = s and user_id = who; return; end if;
+  if not exists (select 1 from public.delegation_members where delegation_id = ses.delegation_id and user_id = who) then
+    raise exception 'Only people in the delegation can cover a session.'; end if;
+  if ses.spots is not null and (select count(*) from public.delegation_shifts where session_id = s and user_id <> who) >= ses.spots then
+    raise exception 'This session is already covered.'; end if;
+  insert into public.delegation_shifts (session_id, user_id) values (s, who) on conflict do nothing;
+end $$;
+
+create or replace function public.dg_moderate_report() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if public.has_banned_word(concat_ws(' ', new.headline, new.happened, new.islands, new.next_steps)) then
+    raise exception 'Your report contains language that isn''t allowed in the Island Youth Network. Please rephrase it.' using errcode = 'P0001'; end if;
+  return new;
+end $$;
+drop trigger if exists dg_moderate_report on public.delegation_reports;
+create trigger dg_moderate_report before insert or update on public.delegation_reports for each row execute function public.dg_moderate_report();
+
+-- ---------- permissions ----------
+do $$ declare t text; begin
+  foreach t in array array['delegations','delegation_applications','delegation_decisions','delegation_reviews','delegation_members','delegation_items',
+    'delegation_ticks','delegation_uploads','delegation_travel','delegation_sessions','delegation_shifts','delegation_reports'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+grant select on public.delegations, public.delegation_items to anon;
+grant select, insert, update, delete on public.delegations, public.delegation_items, public.delegation_members, public.delegation_sessions,
+  public.delegation_decisions, public.delegation_reviews, public.delegation_travel, public.delegation_reports to authenticated;
+grant select, insert, delete on public.delegation_ticks, public.delegation_uploads to authenticated;
+grant select, delete on public.delegation_applications to authenticated;
+grant select on public.delegation_shifts to authenticated;
+
+revoke execute on function public.is_delegate(uuid), public.dg_item_delegation(uuid), public.dg_session_delegation(uuid), public.dg_own_file(text),
+  public.dg_can_read_file(text), public.dg_apply(uuid,jsonb,boolean), public.dg_withdraw(uuid), public.dg_respond(uuid,boolean), public.dg_applicants(uuid),
+  public.dg_release(uuid), public.dg_people(uuid), public.dg_shift(uuid,boolean,uuid), public.dg_moderate_report() from public, anon, authenticated;
+grant execute on function public.is_delegate(uuid), public.dg_item_delegation(uuid), public.dg_session_delegation(uuid), public.dg_own_file(text),
+  public.dg_apply(uuid,jsonb,boolean), public.dg_withdraw(uuid), public.dg_respond(uuid,boolean), public.dg_applicants(uuid),
+  public.dg_release(uuid), public.dg_people(uuid), public.dg_shift(uuid,boolean,uuid) to authenticated;
+grant execute on function public.dg_can_read_file(text) to anon, authenticated;
+
+do $$ declare r record; begin
+  for r in select policyname, tablename from pg_policies where schemaname = 'public' and tablename like 'delegation%' loop
+    execute format('drop policy %I on public.%I', r.policyname, r.tablename); end loop;
+end $$;
+
+create policy "visitors read delegations" on public.delegations for select to anon using (status <> 'draft');
+create policy "read delegations" on public.delegations for select to authenticated using (status <> 'draft' or (select public.is_team()));
+create policy "team adds delegations" on public.delegations for insert to authenticated with check ((select public.is_team()));
+create policy "team edits delegations" on public.delegations for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+create policy "team deletes delegations" on public.delegations for delete to authenticated using ((select public.is_team()));
+
+create policy "visitors read about items" on public.delegation_items for select to anon
+  using (section = 'about' and exists (select 1 from public.delegations d where d.id = delegation_id and d.status <> 'draft'));
+create policy "read items" on public.delegation_items for select to authenticated
+  using ((section = 'about' and exists (select 1 from public.delegations d where d.id = delegation_id and d.status <> 'draft')) or public.is_delegate(delegation_id));
+create policy "team adds items" on public.delegation_items for insert to authenticated with check ((select public.is_team()));
+create policy "team edits items" on public.delegation_items for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+create policy "team deletes items" on public.delegation_items for delete to authenticated using ((select public.is_team()));
+
+create policy "own application or team" on public.delegation_applications for select to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+create policy "team deletes applications" on public.delegation_applications for delete to authenticated using ((select public.is_team()));
+create policy "team only decisions" on public.delegation_decisions for all to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+create policy "team reads reviews" on public.delegation_reviews for select to authenticated using ((select public.is_team()));
+create policy "team adds own review" on public.delegation_reviews for insert to authenticated with check ((select public.is_team()) and reviewer_id = (select auth.uid()));
+create policy "team edits own review" on public.delegation_reviews for update to authenticated
+  using ((select public.is_team()) and reviewer_id = (select auth.uid())) with check ((select public.is_team()) and reviewer_id = (select auth.uid()));
+create policy "team deletes own review" on public.delegation_reviews for delete to authenticated using ((select public.is_team()) and reviewer_id = (select auth.uid()));
+
+create policy "own membership or team" on public.delegation_members for select to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+create policy "team adds delegates" on public.delegation_members for insert to authenticated with check ((select public.is_team()));
+create policy "team edits delegates" on public.delegation_members for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+create policy "team removes delegates" on public.delegation_members for delete to authenticated using ((select public.is_team()));
+
+create policy "own ticks or team" on public.delegation_ticks for select to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+create policy "tick own" on public.delegation_ticks for insert to authenticated with check (user_id = (select auth.uid()) and public.is_delegate(public.dg_item_delegation(item_id)));
+create policy "untick own" on public.delegation_ticks for delete to authenticated using (user_id = (select auth.uid()));
+
+create policy "own uploads or team" on public.delegation_uploads for select to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+create policy "add own upload" on public.delegation_uploads for insert to authenticated
+  with check (user_id = (select auth.uid()) and public.dg_own_file(file_path) and split_part(file_path, '/', 1) = public.dg_item_delegation(item_id)::text);
+create policy "delete own upload or team" on public.delegation_uploads for delete to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+
+create policy "own travel or team" on public.delegation_travel for select to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+create policy "add own travel" on public.delegation_travel for insert to authenticated with check (user_id = (select auth.uid()) and public.is_delegate(delegation_id));
+create policy "edit own travel" on public.delegation_travel for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and public.is_delegate(delegation_id));
+create policy "delete own travel or team" on public.delegation_travel for delete to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+
+create policy "delegates read sessions" on public.delegation_sessions for select to authenticated using (public.is_delegate(delegation_id));
+create policy "team adds sessions" on public.delegation_sessions for insert to authenticated with check ((select public.is_team()));
+create policy "team edits sessions" on public.delegation_sessions for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+create policy "team deletes sessions" on public.delegation_sessions for delete to authenticated using ((select public.is_team()));
+create policy "delegates read rota" on public.delegation_shifts for select to authenticated using (public.is_delegate(public.dg_session_delegation(session_id)));
+
+create policy "delegates read reports" on public.delegation_reports for select to authenticated using (public.is_delegate(delegation_id));
+create policy "delegates write reports" on public.delegation_reports for insert to authenticated with check (user_id = (select auth.uid()) and public.is_delegate(delegation_id));
+create policy "edit own report" on public.delegation_reports for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()) and public.is_delegate(delegation_id));
+create policy "delete own report or team" on public.delegation_reports for delete to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+
+-- ---------- private file store ----------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values ('delegations', 'delegations', false, 20971520,
+  array['application/pdf','image/jpeg','image/png','image/webp','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+on conflict (id) do nothing;
+drop policy if exists "read delegation files" on storage.objects;
+drop policy if exists "add delegation files" on storage.objects;
+drop policy if exists "delete delegation files" on storage.objects;
+create policy "read delegation files" on storage.objects for select to anon, authenticated using (bucket_id = 'delegations' and public.dg_can_read_file(name));
+create policy "add delegation files" on storage.objects for insert to authenticated
+  with check (bucket_id = 'delegations' and ((select public.is_team()) or public.dg_own_file(name)));
+create policy "delete delegation files" on storage.objects for delete to authenticated
+  using (bucket_id = 'delegations' and ((select public.is_team()) or (split_part(name, '/', 2) = 'people' and split_part(name, '/', 3) = (select auth.uid())::text)));

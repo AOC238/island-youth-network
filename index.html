@@ -315,6 +315,21 @@ a.mini:hover{border-color:var(--teal)}
 .mem .hd{display:flex;gap:12px;align-items:center}
 .mem .av{width:52px;height:52px;font-size:1.05rem}
 
+/* ---------- delegations ---------- */
+.dgtabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:20px;scrollbar-width:thin}
+.dgtabs a{flex:none;padding:12px 14px;font-weight:700;font-size:.94rem;color:var(--ink2);text-decoration:none;border-bottom:3px solid transparent}
+.dgtabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--sun)}
+.dgh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.dgh h2{font-size:1.25rem}
+.card .dgh{margin:18px 0 6px}.card>.dgh:first-child{margin-top:0}
+.dgi{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.dgi>:first-child{flex:1 1 260px}
+.card>.dgi{border-top:1px solid var(--line);padding:12px 0}
+.dga{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dga .btn{white-space:normal;text-align:left;overflow-wrap:anywhere}
+.dgt{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink2);margin-top:4px}
+.dgdl{display:grid;gap:10px;margin:16px 0 0}.dgdl dt{font-size:.76rem;font-weight:700;color:var(--mute)}.dgdl dd{margin:0;overflow-wrap:anywhere}
+.dgap summary{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;cursor:pointer;list-style:none}.dgap summary::-webkit-details-marker{display:none}
+.dgap summary b{display:block;font-size:1.05rem}.dgap h4,.opps article h4{font-size:.95rem;margin-top:14px}
+.dgrev{background:var(--card2);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:.92rem}
+
 /* ---------- events ---------- */
 .evs{display:grid;gap:14px}
 .ev{display:grid;grid-template-columns:78px minmax(0,1fr);gap:18px;align-items:start}
@@ -971,7 +986,8 @@ const Live={
  async guesserBoard(){if(!C.me)return[];const {data,error}=await sb.rpc("guesser_leaderboard");if(error)throw error;return data||[]},
  async init(){
   sb=window.supabase.createClient(CFG.url,CFG.anonKey);
-  sb.auth.onAuthStateChange(ev=>{
+  sb.auth.onAuthStateChange((ev,ses)=>{
+   if(ev==="SIGNED_IN"&&C.me&&ses&&ses.user.id===C.me.id)return; /* fires when the tab is reopened: don't redraw over a half-written form */
    if(ev==="PASSWORD_RECOVERY"){C.authView="newpass";setTimeout(route,0);return}
    if(ev==="SIGNED_IN"||ev==="SIGNED_OUT"||ev==="USER_UPDATED")setTimeout(()=>Live.loadUser().then(route),0);
   });
@@ -991,7 +1007,7 @@ const Live={
    if(session){const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id);prof=p&&p[0]?{...p[0],email:session.user.email}:null;
     if(prof&&prof.status!=="approved"&&prof.role!=="team"){C.pending=prof;prof=null}}
    if(!session||!prof){C.me=null;C.msgs={};C.channels=[];C.rsvps=new Set();C.saved=new Set();C.prog={};C.reports=[];C.awaiting=[];C.rx={};C.members=[];C.photos={};
-    const {data:tt}=await sb.from("talk_teasers").select("*").order("recorded_on",{ascending:false});C.talks=tt||[];C.teasers=true;return}
+    const {data:tt}=await sb.from("talk_teasers").select("*").order("recorded_on",{ascending:false});C.talks=tt||[];C.teasers=true;await dgBase();return}
    const id=session.user.id;
    C.me=prof;
    const [ch,ms,rs,sv,pr,op,dir,tk,rx]=await Promise.all([
@@ -1013,7 +1029,7 @@ const Live={
     const [rp,aw]=await Promise.all([sb.from("reports").select("*").eq("status","open"),sb.rpc("review_queue")]);
     C.reports=rp.data||[];C.awaiting=(aw.data||[]).filter(x=>x.status==="pending");
    }else{C.reports=[];C.awaiting=[]}
-   await Live.loadPhotos().catch(()=>{});
+   await Promise.all([Live.loadPhotos().catch(()=>{}),dgBase()]);
    if(!rtOn){rtOn=true;
     sb.channel("iyn-live").on("postgres_changes",{event:"*",schema:"public",table:"messages"},pl=>{
      const m=pl.new;if(!m||!m.id)return;const fresh=!allMsgs().some(x=>x.id===m.id);
@@ -1056,7 +1072,7 @@ const Live={
  async islandCheck(n){const {data,error}=await sb.rpc("island_status",{p_island:n});if(error)throw error;return data},
  async islandNames(){const {data}=await sb.rpc("island_names");return data||[]},
  async review(userId,status){const {error}=await sb.from("profiles").update({status}).eq("id",userId);if(error)throw error;C.awaiting=C.awaiting.filter(x=>x.id!==userId)},
- async deleteAccount(){if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path,srcOf(C.me.avatar_path)]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
+ async deleteAccount(){await dgForgetMe().catch(()=>{});if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path,srcOf(C.me.avatar_path)]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
  async setTeam(){}
 };
 const B=LIVE?Live:Demo;
@@ -1072,12 +1088,12 @@ function notify(m){
 function refreshLive(){drawNav(curTab);const hf=$("hfeed");if(hf&&document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#hcomp")){hf.innerHTML=feedHTML();return}const box=$("msgs");if(box&&!(document.activeElement&&document.activeElement.id==="ctext")){rerender()}else if(box){box.innerHTML=msgList(box.dataset.room);box.scrollTop=box.scrollHeight}}
 
 /* ============ navigation ============ */
-const TABS=[["home","Home","home"],["learn","Learn","learn"],["opportunities","Opportunities","star"],["community","Community","chat"],["events","Events","events"],["play","Island Guesser","game"]];
+const TABS=[["home","Home","home"],["learn","Learn","learn"],["opportunities","Opportunities","star"],["community","Community","chat"],["events","Events","events"],["delegations","Delegations","globe"],["play","Island Guesser","game"]];
 let curTab="home";
 function drawNav(cur){
  const u=unreadAll();
  const a=t=>`<a href="#${t[0]}" aria-current="${cur===t[0]?"page":"false"}">${IC[t[2]]}<span>${t[1]}</span>${t[0]==="community"&&u?`<span class="dot" aria-label="${u} unread">${u>99?"99+":u}</span>`:""}</a>`;
- $("nav1").innerHTML=TABS.map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play").map(a).join("");
+ $("nav1").innerHTML=TABS.map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play"&&t[0]!=="delegations").map(a).join("");
  $("side-me").innerHTML=C.me?`${av(C.me.name,"",false,C.me.id)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
  $("side-me").href=C.me?"#profile":"#join";
  $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):C.pending?`<span class="btn sm">Pending</span>`:`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":C.pending?"#profile":"#join";
@@ -1180,14 +1196,14 @@ function vOppWall(o){
 function vOppsVisitor(id){
  if(id){const o=C.opps.find(x=>String(x.id)===String(id));return `<div class="ph"><div><span class="kick">Grants and opportunities</span><h1 style="margin-top:6px">Opportunities</h1></div></div>${vOppWall(o)}`}
  if(OPPN===null){OPPN=-1;B.oppCount().then(n=>{OPPN=n;if(curRoute()==="opportunities")rerender()}).catch(()=>{OPPN=-2})}
- const list=C.opps.filter(o=>o.status==="published"&&(o.iyn||isOpen(o))).sort((a,b)=>iynFirst(a,b)||((a.deadline||"9999")<(b.deadline||"9999")?-1:1));
+ const list=C.opps.filter(o=>o.status==="published"&&!dgReplaced(o)&&(o.iyn||isOpen(o))).sort((a,b)=>iynFirst(a,b)||((a.deadline||"9999")<(b.deadline||"9999")?-1:1));
  const iyn=list.filter(o=>o.iyn),rest=list.filter(o=>!o.iyn),more=OPPN>0?Math.max(0,OPPN-list.length):null;
  return `<div class="ph"><div><span class="kick">Grants and opportunities</span><h1 style="margin-top:6px">Opportunities</h1><p>Virtual delegations and team roles with the Island Youth Network, plus grants, exchanges, fellowships and awards for young islanders.</p></div></div>
-  ${iyn.length?`<h2 class="sec-h" style="margin-bottom:12px">With the Island Youth Network</h2><div class="opps">${iyn.map(oppTeaser).join("")}</div>`:""}
+  ${dgStrip()}${iyn.length?`<h2 class="sec-h" style="margin-bottom:12px">With the Island Youth Network</h2><div class="opps">${iyn.map(oppTeaser).join("")}</div>`:""}
   ${rest.length?`<h2 class="sec-h" style="margin:24px 0 12px">A taste of what members see</h2><div class="opps">${rest.map(oppTeaser).join("")}</div>`:""}
   <div class="card wallcta">${IC.lock.replace('<svg','<svg style="width:28px;height:28px;color:var(--teal);flex:none"')}<div><b>${more?`${more} more ${more===1?"opportunity":"opportunities"} for members`:"More opportunities for members"}</b><p class="mute">${C.pending?"You'll see them all once the team approves your account.":"Join free to see them all, with deadlines, details and how to apply."}</p></div>${C.pending?"":`<a class="btn sun" href="#join">Join the network</a>`}</div>`;
 }
-const visibleOpps=()=>C.opps.filter(o=>o.status==="published"||(isTeam()&&o.status==="pending")||(C.me&&o.submitted_by&&(o.submitted_by===C.me.id||o.submitted_by==="me")&&o.status==="pending"));
+const visibleOpps=()=>C.opps.filter(o=>!dgReplaced(o)&&(o.status==="published"||(isTeam()&&o.status==="pending")||(C.me&&o.submitted_by&&(o.submitted_by===C.me.id||o.submitted_by==="me")&&o.status==="pending")));
 const soonOpps=()=>visibleOpps().filter(o=>o.status==="published"&&o.deadline&&isOpen(o)).sort((a,b)=>a.deadline<b.deadline?-1:1);
 const upcoming=()=>C.events.filter(e=>e.sample||(e.starts_on&&new Date(e.starts_on+"T12:00:00")>=TODAY)).sort((a,b)=>(a.starts_on||"9")<(b.starts_on||"9")?-1:1);
 function checklist(){const u=C.me;if(!u)return[];const mine=allMsgs().some(m=>m.mine&&m.channel_id==="general");
@@ -1461,6 +1477,7 @@ function vHomeMember(){
  const cl=checklist(),done=cl.filter(c=>c[1]).length,isNew=done<cl.length&&!hideCheck;
  return `${demoBanner()}<div class="h-page">
  ${h_vHero()}
+ ${dgHome()}
  ${H.err?`<p class="h-err" role="alert">Some live parts didn't load: ${esc(H.err)} <button class="linkbtn" data-hretry="1">Try again</button></p>`:""}
  ${isNew?`<section class="h-start" aria-label="Getting started"><div class="h-start-top"><b>Getting started · ${done} of ${cl.length}</b><button class="linkbtn" data-hidecheck="1">Hide</button></div><div class="h-bar" role="progressbar" aria-label="Getting started" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${cl.length}"><i style="width:${Math.round(done/cl.length*100)}%"></i></div><ul>${cl.map(c=>c[1]?`<li class="done">✓ ${c[0]}</li>`:`<li><a href="${c[2]}">${c[0]}</a></li>`).join("")}</ul></section>`:""}
  <div class="h-row h-learnrow" id="hcomm">${h_vLesson()}${h_vCommunity()}</div>
@@ -1553,6 +1570,7 @@ function vHome(){
  return `${demoBanner()}<section class="hero fadein"><span class="kick">${esc(u.island)}</span><h1 style="margin-top:8px">Fáilte, ${first}.</h1><p class="lead">${unreadAll()?`${unreadAll()} new message${unreadAll()===1?"":"s"} in the community since you last looked.`:"Here's what's happening across the network."}</p>
   <div class="pills"><div class="pill"><b>${badges}</b><span>badges earned</span></div><div class="pill"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="pill"><b>${C.rsvps.size}</b><span>events you're going to</span></div></div>
   <div class="acts"><a class="btn sun" href="#learn">${IC.play} Watch a talk</a><a class="btn ghost" href="#community">Open community</a></div></section>
+ ${dgHome()?`<div style="margin-top:18px">${dgHome()}</div>`:""}
  
  ${done<cl.length&&!hideCheck?`<div class="card" style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><span class="kick">Getting started</span><h2 style="font-size:1.25rem;margin-top:6px">${done} of ${cl.length} done</h2></div><button class="linkbtn" data-hidecheck="1">Hide</button></div><div class="prog" style="margin-top:12px"><i style="width:${Math.round(done/cl.length*100)}%"></i></div>
   <div class="check">${cl.map(c=>c[1]?`<div class="done"><i>✓</i><span>${c[0]}</span></div>`:`<a href="${c[2]}"><i></i><span>${c[0]}</span></a>`).join("")}</div></div>`:""}
@@ -1628,7 +1646,7 @@ function vOpps(id){
  if(OF.q){const q=OF.q.toLowerCase();list=list.filter(o=>[o.title,o.org,o.summary,o.who,o.kind,o.region].join(" ").toLowerCase().includes(q))}
  list.sort((a,b)=>{const pa=a.status==="pending"?0:1,pb=b.status==="pending"?0:1;if(pa!==pb)return pa-pb;const ii=iynFirst(a,b);if(ii)return ii;const da=a.deadline&&isOpen(a)?a.deadline:"9999",db=b.deadline&&isOpen(b)?b.deadline:"9999";return da<db?-1:da>db?1:0});
  return `<div class="ph"><div><span class="kick">Grants and opportunities</span><h1 style="margin-top:6px">Opportunities</h1><p>Grants, exchanges, fellowships and awards for young islanders, sorted by deadline. Save the ones you like and add deadlines to your calendar.</p></div>${C.me?`<button class="btn sun" data-suggest="1">${IC.plus} Suggest one</button>`:""}</div>
- <div class="filters"><div class="frow"><label class="sr" for="oq">Search opportunities</label><input type="search" id="oq" placeholder="Search, e.g. climate, travel, Pacific" value="${esc(OF.q)}">
+ ${OF.q?"":dgStrip()}<div class="filters"><div class="frow"><label class="sr" for="oq">Search opportunities</label><input type="search" id="oq" placeholder="Search, e.g. climate, travel, Pacific" value="${esc(OF.q)}">
   <label class="sr" for="oreg">Region</label><select id="oreg"><option value="All">All regions</option>${OPP_REGIONS.map(r=>`<option${OF.region===r?" selected":""}>${r}</option>`).join("")}</select>
   <span class="seg" role="group" aria-label="Show">${[["open","Open now"],["all","All"],["saved","Saved"]].map(s=>`<button data-show="${s[0]}" aria-pressed="${OF.show===s[0]}">${s[1]}${s[0]==="saved"&&C.saved.size?` (${C.saved.size})`:""}</button>`).join("")}</span></div>
   <div class="chips">${["All",...KINDS].map(k=>`<button class="chip" data-kind="${esc(k)}" aria-pressed="${OF.kind===k}">${esc(k)}</button>`).join("")}</div></div>
@@ -1716,7 +1734,8 @@ function vProfile(){
 function vTeam(){
  const reps=C.reports,pend=C.opps.filter(o=>o.status==="pending"),all=allMsgs();
  return `<div class="sec-h"><h2>Team tools</h2><span class="tag">Island Youth Network team only</span></div>
- ${LIVE?`<div class="card" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><div><h3 style="font-size:1.08rem">Content manager</h3><p class="mute">Edit news, talks, events, opportunities, the front page and files from your phone. Changes appear straight away.</p></div><a class="btn sun" href="admin.html">Open content manager</a></div>`:""}
+ ${LIVE?`<div class="card" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><div><h3 style="font-size:1.08rem">Content manager</h3><p class="mute">Edit news, talks, events, opportunities, the front page and files from your phone. Changes appear straight away.</p></div><a class="btn sun" href="admin.html">Open content manager</a></div>
+ <div class="card" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:space-between"><div><h3 style="font-size:1.08rem">Delegations</h3><p class="mute">Publish calls, choose delegates, and run the reading, rota, travel and reports.</p></div><a class="btn sun" href="#delegations">Manage delegations</a></div>`:""}
  <div class="grid2"><form class="card" id="annf"><h3 style="font-size:1.08rem">Post an announcement</h3><div class="fld"><label for="an-t">Message</label><textarea id="an-t" rows="4" maxlength="1000"></textarea></div><label class="ck"><input type="checkbox" id="an-pin"><span>Pin it to the top</span></label><label class="ck"><input type="checkbox" id="an-team" checked><span>Post as the Island Youth Network team (untick to post as yourself)</span></label><button class="btn pri" style="margin-top:12px" type="submit">Post to Announcements</button></form>
  <form class="card" id="evf"><h3 style="font-size:1.08rem">Add an event</h3><div class="fld"><label for="ev-t">Title</label><input id="ev-t"></div><div class="fld"><label for="ev-d">Date</label><input id="ev-d" type="date"></div><div class="fld"><label for="ev-w">Where</label><input id="ev-w" placeholder="Online, or a city"></div><div class="fld"><label for="ev-u">Link (optional)</label><input id="ev-u" type="url" placeholder="https://"></div><div class="fld"><label for="ev-s">Description</label><textarea id="ev-s" rows="2"></textarea></div><button class="btn pri" style="margin-top:12px" type="submit">Add event</button></form></div>
  <div class="grid2" style="margin-top:18px"><div class="card"><h3 style="font-size:1.08rem">Reports to review</h3>${reps.length?reps.map(r=>{const m=all.find(x=>String(x.id)===String(r.message_id));return `<div class="feed"><div class="it" style="border:0;padding:12px 0 0">${av(m?m.author_name:"?")}<div><div class="who">${esc(m?m.author_name:"Message")}${m?`<span># ${esc(m.channel_id)}</span>`:""}</div><div class="txt">${esc(m?m.body:"(message not loaded)")}</div>${r.reason?`<p class="mute">Reason: ${esc(r.reason)}</p>`:""}<div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-mod="${esc(r.id)}|removed">Remove message</button><button class="btn sm" data-mod="${esc(r.id)}|kept">Keep</button></div></div></div></div>`}).join(""):`<p class="empty">No reports. All quiet.</p>`}</div>
@@ -1928,9 +1947,381 @@ async function peSave(){
 async function changePhoto(file){try{photoEditor(await cleanPhoto(file))}catch(e){toast(friendly(e))}}
 async function adjustPhoto(){try{const u=await B.photoSource();if(!u){toast("Please choose your photo again to reframe it.");return}photoEditor(await loadImg(u,true))}catch(e){toast(friendly(e))}}
 
+/* ============ delegations ============ */
+/* DG.list: delegations this person may see; DG.mine: ids they belong to; DG.apps: their own applications; DG.d: loaded details by id */
+const DG={list:[],mine:new Set(),apps:{},d:{},save:null,busy:{},filter:"all",error:""};
+const DGB="delegations";
+const DG_FILES=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.ppt,.pptx,.xls,.xlsx";
+const DG_STAGES=[["new","New"],["shortlist","Shortlist"],["offer","Offer a place"],["waitlist","Waiting list"],["decline","Not this time"]];
+const DG_OUT={offer:"Place offered",waitlist:"On the waiting list",decline:"Not selected"};
+const DG_Q=["Why do you want to join this delegation? *","What is the biggest issue facing your island right now? *","What would you bring to the group? *","How will you share what you learn with your island? *","Is there anything we should know to help you take part?"];
+const dgOk=r=>{if(r.error)throw r.error;return r.data};
+const dgGet=id=>DG.list.find(d=>d.id===id);
+const dgIn=id=>DG.mine.has(id)||isTeam();
+const dgToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Dublin",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const dgOpen=d=>d.status==="open"&&(!d.apply_by||d.apply_by>=dgToday());
+const dgReplaced=o=>DG.list.some(d=>d.opportunity_id===o.id&&d.status!=="draft");
+const dgDates=d=>{const s=d.starts_on,e=d.ends_on;if(!s)return d.dates_note||"Dates to be announced";if(!e||e===s)return fmtD(s);
+ const a=new Date(s+"T12:00:00"),b=new Date(e+"T12:00:00");return a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear()?`${a.getDate()}–${fmtD(e)}`:`${fmtD(s)} – ${fmtD(e)}`};
+const dgStatusTag=d=>d.status==="draft"?'<span class="tag sample">Draft: only the team can see it</span>':d.status==="finished"?'<span class="tag">Finished</span>':dgOpen(d)?'<span class="tag ok">Open for applications</span>':'<span class="tag">Applications closed</span>';
+const dgText=s=>esc(s||"").replace(/https:\/\/[^\s<]+[^\s<.,)]/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+/* times are typed and shown in the event's own time zone, with the reader's time beside it when that differs */
+function dgOffset(t,tz){const p={};new Intl.DateTimeFormat("en-GB",{timeZone:tz,hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date(t)).forEach(x=>p[x.type]=x.value);return Date.UTC(+p.year,p.month-1,+p.day,+p.hour,+p.minute)-Math.floor(t/6e4)*6e4}
+const dgToUtc=(local,tz)=>{if(!local)return null;const t=Date.parse(local+":00Z");let u=t-dgOffset(t,tz);u=t-dgOffset(u,tz);return new Date(u).toISOString()};
+const dgToLocal=(iso,tz)=>iso?new Date(Date.parse(iso)+dgOffset(Date.parse(iso),tz)).toISOString().slice(0,16):"";
+const dgHM=(iso,tz)=>new Date(iso).toLocaleTimeString("en-IE",{timeZone:tz,hour:"2-digit",minute:"2-digit",hour12:false});
+const dgDay=(iso,tz)=>new Date(iso).toLocaleDateString("en-IE",{timeZone:tz,weekday:"long",day:"numeric",month:"long"});
+const dgMyTz=Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
+
+/* ---------- data ---------- */
+async function dgBase(){
+ if(!LIVE)return;
+ const r=await sb.from("delegations").select("*").order("starts_on",{ascending:true,nullsFirst:false});
+ DG.list=r.error?[]:r.data||[];DG.error=r.error?"Delegations couldn't be loaded. Please try again shortly.":"";
+ DG.d={};DG.mine=new Set();DG.apps={};
+ if(!C.me)return;
+ const [m,a]=await Promise.all([sb.from("delegation_members").select("delegation_id").eq("user_id",C.me.id),sb.from("delegation_applications").select("*").eq("user_id",C.me.id)]);
+ (m.data||[]).forEach(x=>DG.mine.add(x.delegation_id));(a.data||[]).forEach(x=>DG.apps[x.delegation_id]=x);
+}
+async function dgLoad(id){
+ const D={items:dgOk(await sb.from("delegation_items").select("*").eq("delegation_id",id).order("sort").order("created_at"))||[]};
+ if(C.me&&dgIn(id)){
+  const [ppl,ses,rep,tr]=await Promise.all([sb.rpc("dg_people",{d:id}),sb.from("delegation_sessions").select("*").eq("delegation_id",id).order("starts_at"),
+   sb.from("delegation_reports").select("*").eq("delegation_id",id).order("report_on",{ascending:false}).order("created_at",{ascending:false}),sb.from("delegation_travel").select("*").eq("delegation_id",id)]);
+  D.people=dgOk(ppl)||[];D.sessions=dgOk(ses)||[];D.reports=dgOk(rep)||[];D.travel=dgOk(tr)||[];
+  const ii=D.items.map(i=>i.id),si=D.sessions.map(s=>s.id);
+  const [tk,up,sh]=await Promise.all([ii.length?sb.from("delegation_ticks").select("*").in("item_id",ii):{data:[]},ii.length?sb.from("delegation_uploads").select("*").in("item_id",ii):{data:[]},si.length?sb.from("delegation_shifts").select("*").in("session_id",si):{data:[]}]);
+  D.ticks=dgOk(tk)||[];D.uploads=dgOk(up)||[];D.shifts=dgOk(sh)||[];
+  if(isTeam()){D.apps=dgOk(await sb.rpc("dg_applicants",{d:id}))||[];const {data:mm}=await sb.from("profiles").select("id,name,island").or("status.eq.approved,role.eq.team").order("name");D.all=mm||[]}
+ }
+ DG.d[id]=D;
+}
+function dgNeed(id){
+ if(DG.d[id])return true;
+ if(!DG.busy[id]){DG.busy[id]=true;dgLoad(id).catch(e=>{DG.d[id]={err:friendly(e),items:[]}}).finally(()=>{delete DG.busy[id];if(curRoute()==="delegations")rerender()})}
+ return false;
+}
+/* do something, then reload this delegation and redraw */
+async function dgAct(id,fn,ok,base){try{await fn();if(base)await dgBase();if(id&&dgGet(id))await dgLoad(id);if(ok)toast(ok);rerender();return true}catch(e){toast(friendly(e));return false}}
+async function dgUpload(id,folder,file){
+ if(file.size>20*1048576)throw new Error("That file is over 20 MB. Please make it smaller or share a link.");
+ const clean=file.name.normalize("NFD").replace(/[^\w.\-]+/g,"-").replace(/-+/g,"-").slice(-80);
+ const path=`${id}/${folder}/${Date.now().toString(36)}${Math.random().toString(36).slice(2,6)}-${clean}`;
+ const {error}=await sb.storage.from(DGB).upload(path,file,{contentType:file.type||undefined,upsert:false});
+ if(error)throw /mime|not supported/i.test(error.message)?new Error("Please use a PDF, image, Word, PowerPoint or Excel file."):error;
+ return{file_path:path,file_name:file.name.slice(0,200)};
+}
+const dgRemoveFiles=async paths=>{const p=paths.filter(Boolean);if(p.length)dgOk(await sb.storage.from(DGB).remove(p))};
+async function dgOpenFile(path,name){
+ const w=window.open("","_blank");
+ const {data,error}=await sb.storage.from(DGB).createSignedUrl(path,300);
+ if(error||!data){if(w)w.close();toast("Couldn't open that file.");return}
+ if(w){w.opener=null;w.location=data.signedUrl}else location.href=data.signedUrl;
+}
+/* called before an account is deleted, so a delegate's own files go too */
+async function dgForgetMe(){const {data}=await sb.from("delegation_uploads").select("file_path").eq("user_id",C.me.id);await dgRemoveFiles((data||[]).map(x=>x.file_path)).catch(()=>{})}
+
+/* ---------- one form builder for every pop-up ---------- */
+function dgForm(title,fields,save,o={}){
+ DG.save={fields,save};
+ const f1=f=>{const id="dg-"+f.k,v=f.v??"",h=f.help?`<span class="mute">${esc(f.help)}</span>`:"",L=`<label for="${id}">${esc(f.l)}${f.req?" *":""}</label>`;
+  if(f.t==="textarea")return `<div class="fld">${L}<textarea id="${id}" rows="${f.rows||3}" maxlength="${f.max||2000}">${esc(v)}</textarea>${h}</div>`;
+  if(f.t==="select")return `<div class="fld">${L}<select id="${id}">${f.opts.map(x=>`<option value="${esc(x[0])}"${String(x[0])===String(v)?" selected":""}>${esc(x[1])}</option>`).join("")}</select>${h}</div>`;
+  if(f.t==="bool")return `<label class="ck"><input type="checkbox" id="${id}"${v?" checked":""}><span>${esc(f.l)}</span></label>`;
+  if(f.t==="file")return `<div class="fld">${L}<input type="file" id="${id}" accept="${DG_FILES}">${f.cur?`<span class="mute">Now: ${esc(f.cur)}. Choose a file to replace it.</span>`:""}${h}</div>`;
+  return `<div class="fld">${L}<input id="${id}" type="${f.t||"text"}" maxlength="${f.max||200}" value="${esc(v)}"${f.list?` list="${f.list}"`:""}${f.t==="url"?' placeholder="https://"':""}${f.t==="number"?' min="1"':""}>${h}</div>`};
+ openModal(`<h2 id="mt">${esc(title)}</h2>${o.intro?`<p class="mute">${esc(o.intro)}</p>`:""}<form id="dgf" novalidate>${fields.map(f1).join("")}
+  <p class="err" id="dg-err" role="alert"></p><div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sun" type="submit">${esc(o.go||"Save")}</button><button class="btn" type="button" id="mclose">Cancel</button></div></form>`);
+}
+async function dgFormSubmit(form){
+ const S=DG.save;if(!S)return;const out={},err=t=>$("dg-err").textContent=t;
+ for(const f of S.fields){const el=$("dg-"+f.k);let v=f.t==="bool"?el.checked:f.t==="file"?el.files[0]||null:el.value.trim();
+  if(f.t==="number")v=v?+v:null;else if(v==="")v=null;
+  if(f.req&&!v)return err(`Please fill in "${f.l}".`);
+  if(f.t==="url"&&v&&!/^https:\/\/\S+\.\S+/.test(v))return err("Links should start with https://");
+  out[f.k]=v}
+ const b=form.querySelector("[type=submit]");b.disabled=true;
+ try{await S.save(out);closeModal()}catch(e){err(friendly(e))}finally{b.disabled=false}
+}
+
+/* ---------- list ---------- */
+function dgCard(d){
+ const a=DG.apps[d.id],inn=DG.mine.has(d.id);
+ const mine=inn?'<span class="tag ok">You\'re in this delegation</span>':a&&a.status==="submitted"?`<span class="tag">${a.outcome==="offer"&&!a.response?"You've been offered a place":a.outcome?DG_OUT[a.outcome]:"You've applied"}</span>`:"";
+ return `<a class="card opp" href="#delegations-${esc(d.id)}" style="--k:var(--teal);text-decoration:none;color:inherit">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${dgStatusTag(d)}<span class="tag">${esc(d.format)}</span>${dgOpen(d)&&d.apply_by?dlBadge({deadline:d.apply_by}):""}${mine}</div>
+  <div><h3>${esc(d.title)}</h3><p class="mute" style="margin-top:2px">${esc([dgDates(d),d.place].filter(Boolean).join(" · "))}</p></div>
+  ${d.summary?`<p>${esc(d.summary)}</p>`:""}<span style="font-weight:700;color:var(--link)">${inn||(isTeam()&&d.status!=="draft")?"Open delegation":isTeam()?"Finish setting up":dgOpen(d)&&!a?"Read more and apply":"Read more"} →</span></a>`;
+}
+/* shown at the top of Opportunities and on the home page */
+function dgStrip(){
+ const l=DG.list.filter(d=>dgOpen(d)&&!DG.mine.has(d.id));
+ return `${l.length?`<h2 class="sec-h" style="margin:0 0 12px">Join a delegation</h2><div class="opps" style="margin-bottom:12px">${l.map(dgCard).join("")}</div>`:""}${DG.list.length||isTeam()?`<p style="margin-bottom:22px"><a href="#delegations" style="font-weight:700">${isTeam()?"Manage delegations":"See all delegations"} →</a></p>`:""}`;
+}
+function dgHome(){
+ if(!C.me)return"";const l=DG.list.filter(d=>d.status!=="finished"&&(DG.mine.has(d.id)||(DG.apps[d.id]&&DG.apps[d.id].outcome==="offer"&&!DG.apps[d.id].response)));
+ return l.length?`<section style="margin-bottom:20px"><h2 class="sec-h" style="margin:0 0 12px">Your delegation${l.length>1?"s":""}</h2><div class="opps">${l.map(dgCard).join("")}</div></section>`:"";
+}
+function vDelegations(){
+ const mine=DG.list.filter(d=>DG.mine.has(d.id)),rest=DG.list.filter(d=>!DG.mine.has(d.id));
+ const sec=(t,l)=>l.length?`<h2 class="sec-h" style="margin:26px 0 12px">${t}</h2><div class="opps">${l.map(dgCard).join("")}</div>`:"";
+ return `<div class="ph"><div><span class="kick">Delegations</span><h1 style="margin-top:6px">Delegations</h1><p>Represent your island at international events, online or in person, with training and support from the network.</p></div>${isTeam()&&LIVE?`<button class="btn sun" data-dg="new">${IC.plus} New delegation</button>`:""}</div>
+ ${!LIVE?`<p class="empty">Delegations work once the app is connected to its database.</p>`:DG.error?`<p class="empty">${esc(DG.error)}</p>`:DG.list.length?"":`<p class="empty">No delegations are open yet. New calls will be posted here.</p>`}
+ ${sec("Your delegations",mine)}${sec("Open for applications",rest.filter(dgOpen))}${sec("Drafts",rest.filter(d=>d.status==="draft"))}${sec("Closed",rest.filter(d=>d.status!=="draft"&&!dgOpen(d)))}`;
+}
+
+/* ---------- one delegation ---------- */
+function dgTabs(d){
+ const t=[["info","About"]];
+ if(isTeam())t.push(["applications","Applications"],["people","People"]);
+ if(dgIn(d.id)){if(!isTeam())t.push(["people","People"]);t.push(["reading","Reading"],["documents","Documents"]);if(d.format!=="Virtual")t.push(["travel","Travel"]);t.push(["sessions","Sessions"],["reports","Reports"])}
+ return t;
+}
+function vDelegation(a){
+ const [id,sub]=a.split("/"),d=dgGet(id);
+ if(!d)return `<div class="ph"><div><h1>Delegation not found</h1><p>${C.me?"It may have been removed.":"It may not be open yet. If you're a member, sign in first."} <a href="#delegations">See all delegations</a></p></div></div>`;
+ const tabs=dgTabs(d),tab=tabs.some(t=>t[0]===sub)?sub:"info",ready=dgNeed(id),D=DG.d[id];
+ const V={info:dgInfo,applications:dgApps,people:dgPeople,reading:dgReading,documents:dgDocs,travel:dgTravel,sessions:dgSessions,reports:dgReports};
+ return `<p style="margin-bottom:10px"><a href="#delegations">← All delegations</a></p>
+ <div class="ph" style="margin-bottom:14px"><div><div style="display:flex;gap:8px;flex-wrap:wrap">${dgStatusTag(d)}<span class="tag">${esc(d.format)}</span></div><h1 style="margin-top:8px">${esc(d.title)}</h1><p>${esc([dgDates(d),d.place].filter(Boolean).join(" · "))}</p></div>
+  ${isTeam()?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-dg="edit|${id}">Edit</button><button class="btn sm" data-dg="copy|${id}">Reuse for another event</button><button class="btn sm" data-dg="link|${id}">Copy link</button></div>`:""}</div>
+ ${tabs.length>1?`<nav class="dgtabs" aria-label="Delegation sections">${tabs.map(t=>`<a href="#delegations-${id}${t[0]==="info"?"":"/"+t[0]}" aria-current="${t[0]===tab?"page":"false"}">${t[1]}${t[0]==="applications"&&D&&D.apps?` (${D.apps.filter(x=>x.status==="submitted").length})`:""}</a>`).join("")}</nav>`:""}
+ ${!ready?`<p class="empty">Loading…</p>`:D.err?`<p class="err">${esc(D.err)}</p><button class="btn sm" data-dg="retry|${id}">Try again</button>`:V[tab](d,D)}`;
+}
+const dgEmpty=t=>`<p class="empty">${t}</p>`;
+const dgFileBtn=i=>`${i.file_path?`<button class="btn sm" data-dg="file|${esc(i.file_path)}">Open ${esc(i.file_name||"file")}</button>`:""}${safeUrl(i.url)?`<a class="btn sm" href="${esc(i.url)}" target="_blank" rel="noopener">${IC.ext} Open link</a>`:""}`;
+const dgItemTeam=i=>isTeam()?`<button class="btn sm" data-dg="itemedit|${i.id}">Edit</button><button class="btn sm" data-dg="itemdel|${i.id}">Delete</button>`:"";
+const dgDue=x=>x?`<span class="dl${daysLeft(x)<=7?" soon":""}">${daysLeft(x)<0?"Was due":"Due"} ${esc(fmtD(x))}</span>`:"";
+const dgName=(D,u)=>{const p=(D.people||[]).find(x=>x.user_id===u)||(D.all||[]).find(x=>x.id===u);return p?p.name:u===myId()?C.me.name:"A former delegate"};
+const dgHead=(t,p,b)=>`<div class="dgh"><div><h2>${t}</h2>${p?`<p class="mute">${p}</p>`:""}</div>${b||""}</div>`;
+
+function dgInfo(d,D){
+ const about=D.items.filter(i=>i.section==="about"),upd=D.items.filter(i=>i.section==="update").reverse();
+ return `${dgIn(d.id)&&(upd.length||isTeam())?`<div class="card" style="margin-bottom:18px">${dgHead("Updates for the delegation","Only delegates and the team see these.",isTeam()?`<button class="btn sm" data-dg="item|${d.id}|update">${IC.plus} Post an update</button>`:"")}${upd.map(i=>`<div class="dgi"><div><b>${esc(i.title)}</b><p class="mute">${esc(ago(i.created_at))}</p>${i.note?`<p class="dgt">${dgText(i.note)}</p>`:""}</div><div class="dga">${dgFileBtn(i)}${dgItemTeam(i)}</div></div>`).join("")||dgEmpty("No updates yet.")}</div>`:""}
+ <div class="grid2"><div class="card">${d.summary?`<p style="font-size:1.08rem;font-weight:600">${esc(d.summary)}</p>`:""}${d.details?`<p class="dgt" style="margin-top:12px">${dgText(d.details)}</p>`:""}
+  <dl class="dgdl">${[["When",dgDates(d)],["Where",d.place],["Places",d.places],["Who can apply",d.who],["What's covered",d.offer],["Apply by",d.apply_by?fmtD(d.apply_by)+", end of the day (Irish time)":""]].filter(x=>x[1]).map(x=>`<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join("")}</dl>
+  ${about.length||isTeam()?dgHead("Information",isTeam()?"Everyone can open these once the delegation is published.":"",isTeam()?`<button class="btn sm" data-dg="item|${d.id}|about">${IC.plus} Add information</button>`:""):""}${about.map(i=>`<div class="dgi"><div><b>${esc(i.title)}</b>${i.note?`<p class="dgt">${dgText(i.note)}</p>`:""}</div><div class="dga">${dgFileBtn(i)}${dgItemTeam(i)}</div></div>`).join("")}</div>
+ <div>${dgApplyBox(d)}</div></div>`;
+}
+const dgDraftKey=id=>"iyn-dg-"+id+"-"+(myId()||"");
+function dgApplyBox(d){
+ const a=DG.apps[d.id],box=(t,p,x="")=>`<div class="card"><h2 style="font-size:1.25rem">${t}</h2><p style="margin-top:6px">${p}</p>${x}</div>`;
+ if(DG.mine.has(d.id))return box("You're in this delegation","Use the tabs above for the reading, sessions and everything else you need.");
+ if(a&&a.status==="submitted"){
+  const wd=a.response?"":`<button class="linkbtn" data-dg="withdraw|${d.id}" style="margin-top:14px">Withdraw my application</button>`;
+  if(a.outcome==="offer"&&!a.response)return box("You've been offered a place 🎉","Please confirm so we can plan, or let us know if you can't take part.",`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn sun" data-dg="accept|${d.id}">Accept my place</button><button class="btn" data-dg="refuse|${d.id}">I can't take part</button></div>`);
+  if(a.response==="declined")return box("You turned down this place","Thanks for letting us know. Keep an eye out for the next delegation.");
+  if(a.response==="accepted")return box("You're no longer in this delegation","Please contact the team if that's a surprise.");
+  if(a.outcome==="waitlist")return box("You're on the waiting list","We'll be in touch if a place opens up.",wd);
+  if(a.outcome==="decline")return box("Not this time","Thank you for applying. We couldn't offer you a place on this delegation, and we'd love you to apply for the next one.");
+  if(!DG.editing)return box("Application sent ✓",`Sent ${esc(fmtT(a.submitted_at))}. The team's decision will appear here.${dgOpen(d)?" You can change your answers until applications close.":""}`,`${dgOpen(d)?`<div style="margin-top:14px"><button class="btn sm" data-dg="reapply|${d.id}">Change my answers</button></div>`:""}${wd}`);
+ }
+ if(!dgOpen(d))return box(d.status==="draft"?"Not published yet":"Applications are closed",d.status==="draft"?"The application form appears here when you set this delegation to Open. Press Edit to see the questions.":"Join the network to hear about the next one.",C.me?"":`<a class="btn sun" href="#join" style="margin-top:12px">Join the network</a>`);
+ if(!C.me)return C.pending?box("Nearly there","You can apply as soon as the team approves your account."):box("Apply for a place","You need a free Island Youth Network account to apply. It takes a couple of minutes, and we'll bring you straight back here.",`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn sun" data-dg="join|${d.id}">Join and apply</button><button class="btn" data-dg="signin|${d.id}">Sign in</button></div>`);
+ const dr=store.get(dgDraftKey(d.id),null)||(a?a.answers:{})||{};
+ return `<form class="card" id="dgapply" data-id="${d.id}" novalidate><h2 style="font-size:1.25rem">${a&&a.status==="submitted"?"Change your application":"Apply for a place"}</h2>
+  <p class="mute" style="margin-top:6px">Applying as <b>${esc(C.me.name)}</b>, ${esc(C.me.island)} (${esc(C.me.age_band)}). <a href="#profile">Change your profile</a></p>
+  ${(d.questions||[]).map((q,i)=>`<div class="fld"><label for="dq${i}">${esc(q.q)}${q.req?" *":""}</label><textarea id="dq${i}" rows="4" maxlength="3000" data-dq="${esc(q.q)}">${esc(dr[q.q]||"")}</textarea></div>`).join("")}
+  <label class="ck"><input type="checkbox" id="dq-ok"><span>I agree that the Island Youth Network team can use my profile and these answers to choose the delegation. I can withdraw at any time.</span></label>
+  <p class="err" id="dq-err" role="alert"></p><button class="btn sun full" type="submit">Send my application</button><p class="mute" style="margin-top:10px;font-size:.84rem">Your answers are kept on this device as you type, until you send them.</p></form>`;
+}
+
+/* ---------- team: applications ---------- */
+function dgApps(d,D){
+ const live=D.apps.filter(a=>a.status==="submitted"),n=s=>live.filter(a=>a.stage===s).length,f=DG.filter;
+ const list=(f==="all"?live:f==="withdrawn"?D.apps.filter(a=>a.status==="withdrawn"):live.filter(a=>a.stage===f));
+ const avg=a=>{const s=a.reviews.filter(r=>r.score);return s.length?s.reduce((x,r)=>x+r.score,0)/s.length:null};
+ const waiting=live.filter(a=>["offer","waitlist","decline"].includes(a.stage)&&a.outcome!==a.stage&&!a.response).length;
+ const out=live.filter(a=>a.stage==="offer"&&!a.response).length,left=d.places?d.places-D.people.length:null;
+ return `${dgHead("Applications",`${live.length} received${d.places?` · ${D.people.length} of ${d.places} places filled`:""}. Applicants can't see your scores, notes or decisions until you release them.`,`<button class="btn sm" data-dg="csv|${d.id}">Download as a spreadsheet</button>`)}
+ ${left!==null&&out>left?`<div class="banner"><span>You've marked ${out} people for an offer, but only ${left} place${left===1?" is":"s are"} left.</span></div>`:""}
+ ${waiting?`<div class="banner"><span><b>${waiting} decision${waiting===1?"":"s"} not released yet.</b> Releasing shows each person their result in the app.</span><button class="btn sm sun" data-dg="release|${d.id}">Release decisions</button></div>`:""}
+ <div class="chips" style="margin-bottom:14px">${[["all","All",live.length],...DG_STAGES.map(s=>[s[0],s[1],n(s[0])]),["withdrawn","Withdrawn",D.apps.length-live.length]].map(s=>`<button class="chip" data-dg="filter|${s[0]}" aria-pressed="${f===s[0]}">${s[1]} (${s[2]})</button>`).join("")}</div>
+ ${list.length&&f!=="withdrawn"?`<p style="margin-bottom:12px"><button class="linkbtn" data-dg="emails|${d.id}">Copy these ${list.length} email address${list.length===1?"":"es"}</button></p>`:""}
+ <div class="opps">${[...list].sort((a,b)=>(avg(b)||0)-(avg(a)||0)).map(a=>{const my=a.reviews.find(r=>r.reviewer_id===myId()),s=avg(a);return `<details class="card dgap" data-app="${a.id}"${DG.openApp===a.id?" open":""}><summary><div><b>${esc(a.name)}</b><span class="mute">${esc([a.island,a.country,a.age_band].filter(Boolean).join(" · "))}</span></div><div class="dga">${s?`<span class="tag">★ ${s.toFixed(1)}</span>`:""}<span class="tag${a.stage==="offer"?" ok":""}">${DG_STAGES.find(x=>x[0]===a.stage)[1]}</span>${a.response?`<span class="tag ${a.response==="accepted"?"ok":"sample"}">${a.response==="accepted"?"Accepted":"Turned down"}</span>`:a.outcome?`<span class="tag">Told: ${DG_OUT[a.outcome].toLowerCase()}</span>`:""}</div></summary>
+  ${Object.entries(a.answers||{}).sort((x,y)=>dgQi(d,x[0])-dgQi(d,y[0])).map(q=>`<h4>${esc(q[0])}</h4><p class="dgt">${q[1]?esc(q[1]):'<span class="mute">No answer</span>'}</p>`).join("")}
+  <p class="mute" style="margin-top:14px"><a href="mailto:${esc(a.email)}">${esc(a.email)}</a> · sent ${esc(fmtT(a.submitted_at))}</p>
+  ${a.reviews.filter(r=>r.reviewer_id!==myId()).map(r=>`<p class="dgrev"><b>${esc(r.name)}</b>${r.score?` ★ ${r.score}`:""}${r.note?`: ${esc(r.note)}`:""}</p>`).join("")}
+  ${a.status==="submitted"?`<div class="fld"><label for="ds-${a.id}">Decision</label><select id="ds-${a.id}" data-dgstage="${a.id}"${a.response?" disabled":""}>${DG_STAGES.map(x=>`<option value="${x[0]}"${x[0]===a.stage?" selected":""}>${x[1]}</option>`).join("")}</select></div>
+  <form class="dgreview" data-app="${a.id}"><div class="fld"><label for="dr-${a.id}">Your score</label><select id="dr-${a.id}"><option value="">No score</option>${[5,4,3,2,1].map(x=>`<option value="${x}"${my&&my.score===x?" selected":""}>${x}${x===5?" (excellent)":x===1?" (weak)":""}</option>`).join("")}</select></div><div class="fld"><label for="dn-${a.id}">Your note, for the team only</label><textarea id="dn-${a.id}" rows="2" maxlength="2000">${esc(my&&my.note||"")}</textarea></div><button class="btn sm pri" type="submit" style="margin-top:10px">Save score and note</button></form>`:""}
+  <button class="linkbtn" data-dg="appdel|${a.id}" style="margin-top:14px;color:var(--coral)">Delete this application</button></details>`}).join("")||dgEmpty("No applications here.")}</div>`;
+}
+const dgQi=(d,q)=>{const i=(d.questions||[]).findIndex(x=>x.q===q);return i<0?99:i};
+function dgPeople(d,D){
+ const must=D.items.filter(i=>i.section==="reading"),docs=D.items.filter(i=>i.section==="document");
+ return `${dgHead("People",`${D.people.length}${d.places?` of ${d.places}`:""} in the delegation`,isTeam()?`<div class="dga"><button class="btn sm" data-dg="pemails|${d.id}">Copy emails</button><button class="btn sm sun" data-dg="addperson|${d.id}">${IC.plus} Add someone</button></div>`:"")}
+ <div class="opps">${D.people.map(p=>{const n=(l,i)=>l.filter(x=>i.some(y=>y.id===x.item_id)&&x.user_id===p.user_id);
+  const st=isTeam()?[must.length?`Reading ${n(D.ticks,must).length}/${must.length}`:"",docs.length?`Documents ${new Set(n(D.uploads,docs).map(x=>x.item_id)).size}/${docs.length}`:"",d.format!=="Virtual"?((D.travel.find(t=>t.user_id===p.user_id)||{}).booked?"Travel booked":"Travel not booked"):""].filter(Boolean):[];
+  return `<div class="card dgi" style="border-top:1px solid var(--line)"><div style="display:flex;gap:12px;align-items:center">${av(p.name,"",false,p.user_id)}<div><b>${esc(p.name)}</b><p class="mute">${esc(p.island)} · ${esc(p.role)}</p>${st.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${st.map(s=>`<span class="tag">${s}</span>`).join("")}</div>`:""}</div></div>${isTeam()?`<div class="dga"><button class="btn sm" data-dg="role|${p.user_id}">Change role</button><button class="btn sm" data-dg="removeperson|${p.user_id}">Remove</button></div>`:""}</div>`}).join("")||dgEmpty("No one yet. People appear here when they accept a place, or you can add them.")}</div>`;
+}
+/* ---------- delegates: reading, documents, travel, sessions, reports ---------- */
+function dgReading(d,D){
+ const l=D.items.filter(i=>i.section==="reading"),done=i=>D.ticks.some(t=>t.item_id===i.id&&t.user_id===myId()),k=l.filter(done).length;
+ return `${dgHead("Reading before the event",l.length?`You've finished ${k} of ${l.length}.`:"",isTeam()?`<button class="btn sm sun" data-dg="item|${d.id}|reading">${IC.plus} Add reading</button>`:"")}
+ ${l.length?`<div class="prog" style="margin-bottom:16px"><i style="width:${Math.round(k/l.length*100)}%"></i></div>`:""}
+ <div class="opps">${l.map(i=>`<div class="card dgi"><label class="ck" style="margin:0"><input type="checkbox" data-dgtick="${i.id}"${done(i)?" checked":""}><span><b>${esc(i.title)}</b>${i.note?`<span class="dgt" style="display:block">${dgText(i.note)}</span>`:""}${i.due_on?`<span style="display:block;margin-top:6px">${dgDue(i.due_on)}</span>`:""}${isTeam()?`<span class="mute" style="display:block;margin-top:4px">Read by ${D.people.filter(p=>D.ticks.some(t=>t.item_id===i.id&&t.user_id===p.user_id)).length} of ${D.people.length}</span>`:""}</span></label><div class="dga">${dgFileBtn(i)}${dgItemTeam(i)}</div></div>`).join("")||dgEmpty(isTeam()?"Add papers, links or files for delegates to read and tick off.":"No reading yet. The team will add it here.")}</div>`;
+}
+function dgDocs(d,D){
+ const l=D.items.filter(i=>i.section==="document");
+ return `${dgHead("Documents to send us","Only you and the team can open what you send.",isTeam()?`<button class="btn sm sun" data-dg="item|${d.id}|document">${IC.plus} Ask for a document</button>`:"")}
+ <div class="opps">${l.map(i=>{const ups=D.uploads.filter(u=>u.item_id===i.id),mine=ups.filter(u=>u.user_id===myId());
+  const row=(u,n)=>`<div class="dgi"><span>${n?`<b>${esc(n)}:</b> `:""}${esc(u.file_name)}</span><div class="dga"><button class="btn sm" data-dg="file|${esc(u.file_path)}">Open</button><button class="btn sm" data-dg="updel|${u.id}">Delete</button></div></div>`;
+  const miss=D.people.filter(p=>!ups.some(u=>u.user_id===p.user_id));
+  return `<div class="card"><div class="dgi" style="border:0;padding:0"><div><b>${esc(i.title)}</b> ${mine.length?'<span class="tag ok">Sent</span>':""}${i.note?`<p class="dgt">${dgText(i.note)}</p>`:""}${i.due_on?`<p style="margin-top:6px">${dgDue(i.due_on)}</p>`:""}</div><div class="dga">${dgFileBtn(i)}${dgItemTeam(i)}</div></div>
+   ${isTeam()?ups.map(u=>row(u,dgName(D,u.user_id))).join("")+(miss.length&&D.people.length?`<p class="mute" style="margin-top:10px">Still to come: ${esc(miss.map(p=>p.name).join(", "))}</p>`:""):mine.map(u=>row(u)).join("")}
+   ${DG.mine.has(d.id)?`<label class="btn sm pri" style="margin-top:12px">${mine.length?"Send another file":"Choose a file"}<input type="file" data-dgup="${i.id}" accept="${DG_FILES}" hidden></label>`:""}</div>`}).join("")||dgEmpty(isTeam()?"Ask delegates for things like a signed form or a short bio.":"Nothing to send yet.")}</div>
+ ${isTeam()?`<p class="mute" style="margin-top:14px">Avoid collecting passport or ID copies here unless you really need them, and delete them afterwards.</p>`:""}`;
+}
+const DG_TR=[["arrival","Getting there","Date, time, flight, ferry or train"],["departure","Getting home","Date, time, flight, ferry or train"],["staying","Where you're staying",""],["needs","Dietary, access or other needs (optional)","Only share what the team needs to help you"],["emergency","Emergency contact","Name and phone number"]];
+function dgTravel(d,D){
+ const t=D.travel.find(x=>x.user_id===myId())||{};
+ const mine=DG.mine.has(d.id)?`<form class="card" id="dgtravel" data-id="${d.id}"><h3 style="font-size:1.1rem">Your travel</h3><p class="mute">Only you and the team can see this.</p>${DG_TR.map(f=>`<div class="fld"><label for="dt-${f[0]}">${f[1]}</label><textarea id="dt-${f[0]}" rows="2" maxlength="${f[0]==="emergency"?300:600}" placeholder="${f[2]}">${esc(t[f[0]]||"")}</textarea></div>`).join("")}<label class="ck"><input type="checkbox" id="dt-booked"${t.booked?" checked":""}><span>My travel is booked</span></label><button class="btn pri" type="submit" style="margin-top:14px">Save my travel</button></form>`:"";
+ return `${dgHead("Travel",isTeam()?`${D.travel.filter(x=>x.booked).length} of ${D.people.length} booked`:"")}${mine}
+ ${isTeam()?`<div class="opps" style="margin-top:16px">${D.people.filter(p=>p.user_id!==myId()).map(p=>{const x=D.travel.find(y=>y.user_id===p.user_id);return `<div class="card"><b>${esc(p.name)}</b> ${x&&x.booked?'<span class="tag ok">Booked</span>':'<span class="tag sample">Not booked</span>'}${x?`<dl class="dgdl">${DG_TR.filter(f=>x[f[0]]).map(f=>`<div><dt>${f[1].replace(" (optional)","")}</dt><dd class="dgt">${esc(x[f[0]])}</dd></div>`).join("")}</dl>`:`<p class="mute">Nothing added yet.</p>`}</div>`}).join("")}</div>`:""}`;
+}
+function dgSessions(d,D){
+ const tz=d.timezone||"Europe/Dublin",days={};D.sessions.forEach(s=>{const k=dgDay(s.starts_at,tz);(days[k]=days[k]||[]).push(s)});
+ const free=D.sessions.filter(s=>!D.shifts.some(x=>x.session_id===s.id)).length,differ=D.sessions.length&&dgToLocal(D.sessions[0].starts_at,tz)!==dgToLocal(D.sessions[0].starts_at,dgMyTz);
+ return `${dgHead("Session rota",`Times are in ${esc(tz.split("/").pop().replace(/_/g," "))} time${differ?", with your own time beside them":""}.${free?` ${free} session${free===1?" has":"s have"} no one yet.`:""}`,isTeam()?`<button class="btn sm sun" data-dg="ses|${d.id}">${IC.plus} Add a session</button>`:"")}
+ ${Object.entries(days).map(([k,l])=>`<h3 style="margin:18px 0 10px;font-size:1.05rem">${esc(k)}</h3><div class="opps">${l.map(s=>{const who=D.shifts.filter(x=>x.session_id===s.id),me=who.some(x=>x.user_id===myId()),full=s.spots&&who.length>=s.spots;
+  const mt=differ?`${dgDay(s.starts_at,dgMyTz)===dgDay(s.starts_at,tz)?"":dgDay(s.starts_at,dgMyTz).split(" ")[0]+" "}${dgHM(s.starts_at,dgMyTz)}`:"";
+  return `<div class="card dgi"><div><b>${esc(dgHM(s.starts_at,tz))}${s.ends_at?"–"+esc(dgHM(s.ends_at,tz)):""}</b>${mt?` <span class="mute">(${esc(mt)} your time)</span>`:""}<h3 style="font-size:1.08rem;margin-top:2px">${esc(s.title)}</h3>${s.place?`<p class="mute">${esc(s.place)}</p>`:""}${s.note?`<p class="dgt">${dgText(s.note)}</p>`:""}
+   <p style="margin-top:8px">${who.length?`<b>Covering:</b> ${who.map(x=>esc(dgName(D,x.user_id))).join(", ")}`:'<span class="tag sample">No one yet</span>'}${s.spots?` <span class="mute">(${who.length} of ${s.spots})</span>`:""}</p></div>
+   <div class="dga">${safeUrl(s.url)?`<a class="btn sm" href="${esc(s.url)}" target="_blank" rel="noopener">${IC.ext} Open</a>`:""}${DG.mine.has(d.id)&&(me||!full)?`<button class="btn sm${me?"":" pri"}" data-dg="shift|${s.id}|${me?0:1}">${me?"Take me off":"I'll cover this"}</button>`:""}${isTeam()?`<button class="btn sm" data-dg="assign|${s.id}">Assign</button><button class="btn sm" data-dg="sesedit|${s.id}">Edit</button><button class="btn sm" data-dg="sesdel|${s.id}">Delete</button>`:""}</div></div>`}).join("")}</div>`).join("")||dgEmpty(isTeam()?"Add the sessions you want covered, then delegates can put their names down or you can assign them.":"No sessions yet.")}`;
+}
+function dgReports(d,D){
+ return `${dgHead("Daily reports","A few lines each day: what happened, and what it means for islands. Everyone in the delegation can read them.",`<div class="dga">${isTeam()&&D.reports.length?`<button class="btn sm" data-dg="repcopy|${d.id}">Copy all as text</button>`:""}<button class="btn sm sun" data-dg="rep|${d.id}">${IC.plus} Write a report</button></div>`)}
+ <div class="opps">${D.reports.map(r=>`<article class="card"><p class="mute">${esc(fmtD(r.report_on))} · ${esc(dgName(D,r.user_id))}${r.share_ok?' · <span class="tag ok">OK to share publicly</span>':""}</p><h3 style="font-size:1.15rem;margin-top:4px">${esc(r.headline)}</h3>${[["What happened",r.happened],["What it means for islands",r.islands],["What's next",r.next_steps]].filter(x=>x[1]).map(x=>`<h4>${x[0]}</h4><p class="dgt">${dgText(x[1])}</p>`).join("")}${r.user_id===myId()||isTeam()?`<div class="dga" style="margin-top:12px">${r.user_id===myId()?`<button class="btn sm" data-dg="repedit|${r.id}">Edit</button>`:""}<button class="btn sm" data-dg="repdel|${r.id}">Delete</button></div>`:""}</article>`).join("")||dgEmpty("No reports yet.")}</div>`;
+}
+
+/* ---------- pop-up forms ---------- */
+const dgTzs=()=>{let l=[];try{l=Intl.supportedValuesOf("timeZone")}catch(e){}return[...new Set(["Europe/Dublin","Europe/Paris","Europe/Berlin","Africa/Addis_Ababa","America/New_York","UTC",...l])]};
+function dgSettings(d){
+ const n=!d,x=d||{format:"Virtual",timezone:"Europe/Dublin",status:"draft",questions:DG_Q.map(q=>({q:q.replace(/\s*\*$/,""),req:/\*$/.test(q)}))};
+ const opps=C.opps.filter(o=>o.iyn);
+ dgForm(n?"New delegation":"Edit delegation",[
+  {k:"title",l:"Name",req:1,v:x.title,max:160},{k:"status",l:"Status",t:"select",v:x.status,opts:[["draft","Draft: only the team can see it"],["open","Open: published, taking applications"],["closed","Closed: published, applications closed"],["finished","Finished"]]},
+  {k:"summary",l:"Short summary",t:"textarea",v:x.summary,max:600,rows:2},{k:"details",l:"Full information",t:"textarea",v:x.details,max:8000,rows:7,help:"You can add files and links on the About page once this is saved."},
+  {k:"format",l:"Format",t:"select",v:x.format,opts:["Virtual","In person","Hybrid"].map(o=>[o,o])},{k:"place",l:"Where",v:x.place,max:120},
+  {k:"starts_on",l:"Starts",t:"date",v:x.starts_on},{k:"ends_on",l:"Ends",t:"date",v:x.ends_on},{k:"dates_note",l:"If dates aren't confirmed",v:x.dates_note,max:160,help:"e.g. June 2027, dates to be announced"},
+  {k:"timezone",l:"Event time zone",t:"select",v:x.timezone,opts:dgTzs().map(z=>[z,z.replace(/_/g," ")])},{k:"places",l:"Places in total, including group leaders",t:"number",v:x.places},
+  {k:"who",l:"Who can apply",v:x.who,max:400},{k:"offer",l:"What's covered",v:x.offer,max:600,help:"e.g. travel, accommodation, training"},{k:"apply_by",l:"Apply by",t:"date",v:x.apply_by,help:"Applications close by themselves at the end of this day, Irish time."},
+  {k:"questions",l:"Application questions",t:"textarea",rows:7,max:6000,v:(x.questions||[]).map(q=>q.q+(q.req?" *":"")).join("\n"),help:"One per line. End a line with * if it must be answered. Name, island, age group and email come from the person's account."},
+  ...(opps.length?[{k:"opportunity_id",l:"Replaces this item in Opportunities",t:"select",v:x.opportunity_id||"",opts:[["","None"],...opps.map(o=>[o.id,o.title])]}]:[])
+ ],async o=>{
+  const seenQ=new Set();o.questions=(o.questions||"").split("\n").map(s=>s.trim()).filter(Boolean).map(s=>({q:s.replace(/\s*\*$/,""),req:/\*$/.test(s)})).filter(q=>q.q&&!seenQ.has(q.q)&&seenQ.add(q.q));
+  o.summary=o.summary||"";o.details=o.details||"";
+  if(o.status==="open"&&(!o.summary||!o.questions.length))throw new Error("Add a summary and at least one question before opening applications.");
+  if(o.starts_on&&o.ends_on&&o.ends_on<o.starts_on)throw new Error("The end date is before the start date.");
+  if(n){const r=dgOk(await sb.from("delegations").insert({...o,created_by:C.me.id}).select());await dgBase();location.hash="#delegations-"+r[0].id;toast("Saved as "+(o.status==="draft"?"a draft":o.status))}
+  else{dgOk(await sb.from("delegations").update(o).eq("id",d.id));await dgBase();rerender();toast("Saved")}
+ });
+}
+const DG_ITEM={about:["information","Anyone can open this once the delegation is published."],update:["update","Delegates see this at the top of the About page."],reading:["reading","Delegates tick it off when they've read it."],document:["a document to ask for","Attach a blank form or template if there is one."]};
+function dgItemForm(did,sec,i){
+ const [nm,h]=DG_ITEM[sec];
+ dgForm(`${i?"Edit":sec==="update"?"Post an":"Add"} ${nm}`,[{k:"title",l:"Title",req:1,v:i&&i.title},{k:"note",l:sec==="update"?"Message":"Notes",t:"textarea",v:i&&i.note,max:4000,rows:sec==="update"?5:3},{k:"url",l:"Link",t:"url",v:i&&i.url,max:1000},{k:"file",l:"File",t:"file",cur:i&&i.file_name,help:"PDF, image, Word, PowerPoint or Excel, up to 20 MB"},...(sec==="reading"||sec==="document"?[{k:"due_on",l:"Due by",t:"date",v:i&&i.due_on}]:[])],async o=>{
+  const f=o.file;delete o.file;const up=f?await dgUpload(did,"shared",f):{};
+  const r=i?await sb.from("delegation_items").update({...o,...up}).eq("id",i.id):await sb.from("delegation_items").insert({...o,...up,delegation_id:did,section:sec,sort:DG.d[did].items.length});
+  if(r.error){await dgRemoveFiles([up.file_path]).catch(()=>{});throw r.error}
+  if(i&&f&&i.file_path)await dgRemoveFiles([i.file_path]).catch(()=>{});
+  await dgLoad(did);rerender();toast("Saved");
+ },{intro:h});
+}
+function dgSessionForm(d,s){
+ const tz=d.timezone;
+ dgForm(s?"Edit session":"Add a session",[{k:"title",l:"Session",req:1,v:s&&s.title},{k:"starts_at",l:"Starts",t:"datetime-local",req:1,v:s?dgToLocal(s.starts_at,tz):d.starts_on?d.starts_on+"T09:00":""},{k:"ends_at",l:"Ends",t:"datetime-local",v:s?dgToLocal(s.ends_at,tz):""},{k:"place",l:"Room or platform",v:s&&s.place,max:160},{k:"url",l:"Link",t:"url",v:s&&s.url,max:1000},{k:"spots",l:"People needed",t:"number",v:s?s.spots:1,help:"Leave empty for no limit"},{k:"note",l:"What to listen for",t:"textarea",v:s&&s.note}],async o=>{
+  o.starts_at=dgToUtc(o.starts_at,tz);o.ends_at=dgToUtc(o.ends_at,tz);if(o.ends_at&&o.ends_at<=o.starts_at)throw new Error("The session ends before it starts.");
+  dgOk(s?await sb.from("delegation_sessions").update(o).eq("id",s.id):await sb.from("delegation_sessions").insert({...o,delegation_id:d.id}));await dgLoad(d.id);rerender();toast("Saved");
+ },{intro:`Use ${tz.replace(/_/g," ")} time.`});
+}
+function dgReportForm(d,r){
+ dgForm(r?"Edit report":"Write a report",[{k:"report_on",l:"Day",t:"date",req:1,v:r?r.report_on:dgToLocal(new Date().toISOString(),d.timezone).slice(0,10)},{k:"headline",l:"Headline",req:1,v:r&&r.headline},{k:"happened",l:"What happened",t:"textarea",v:r&&r.happened,max:4000,rows:4},{k:"islands",l:"What it means for islands",t:"textarea",v:r&&r.islands,max:4000,rows:4},{k:"next_steps",l:"What's next",t:"textarea",v:r&&r.next_steps},{k:"share_ok",l:"The network can quote this publicly, with my name",t:"bool",v:r&&r.share_ok}],async o=>{
+  ["happened","islands","next_steps"].forEach(k=>o[k]=o[k]||"");
+  dgOk(r?await sb.from("delegation_reports").update(o).eq("id",r.id):await sb.from("delegation_reports").insert({...o,delegation_id:d.id,user_id:C.me.id}));await dgLoad(d.id);rerender();toast("Report saved");
+ });
+}
+function dgCopyForm(d){
+ dgForm("Reuse for another event",[{k:"title",l:"Name of the new delegation",req:1,v:"",max:160},{k:"reading",l:"Copy the reading list and document requests (links and notes, not files)",t:"bool",v:true}],async o=>{
+  const {id,created_at,opportunity_id,...x}=d;
+  const r=dgOk(await sb.from("delegations").insert({...x,title:o.title,status:"draft",starts_on:null,ends_on:null,dates_note:null,apply_by:null,created_by:C.me.id}).select())[0];
+  await dgLoad(d.id);const it=DG.d[d.id].items.filter(i=>["reading","document"].includes(i.section));
+  if(o.reading&&it.length)dgOk(await sb.from("delegation_items").insert(it.map((i,n)=>({delegation_id:r.id,section:i.section,title:i.title,note:i.note,url:i.url,sort:n}))));
+  await dgBase();location.hash="#delegations-"+r.id;toast("Copied as a draft. Press Edit to set the dates.");
+ },{go:"Create the copy",intro:"Copies the information and questions. People, applications and reports stay where they are."});
+}
+const dgCell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return `"${s.replace(/"/g,'""')}"`};
+function dgCsv(d,D){
+ const qs=(d.questions||[]).map(q=>q.q);D.apps.forEach(a=>Object.keys(a.answers||{}).forEach(q=>{if(!qs.includes(q))qs.push(q)}));
+ const rows=[["Name","Email","Island","Country","Age group","Sent","Status","Decision","Told","Reply","Average score",...qs],...D.apps.map(a=>{const s=a.reviews.filter(r=>r.score);return[a.name,a.email,a.island,a.country,a.age_band,a.submitted_at.slice(0,10),a.status,DG_STAGES.find(x=>x[0]===a.stage)[1],DG_OUT[a.outcome]||"",a.response||"",s.length?(s.reduce((x,r)=>x+r.score,0)/s.length).toFixed(1):"",...qs.map(q=>(a.answers||{})[q]||"")]})];
+ const b=new Blob(["\ufeff"+rows.map(r=>r.map(dgCell).join(",")).join("\r\n")],{type:"text/csv"}),l=document.createElement("a");l.href=URL.createObjectURL(b);l.download=d.title.replace(/[^\w\s-]/g,"").trim()+" applications.csv";document.body.appendChild(l);l.click();setTimeout(()=>{URL.revokeObjectURL(l.href);l.remove()},500);
+}
+const dgCopyText=async(t,ok)=>{try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){openModal(`<h2 id="mt">Copy this</h2><textarea rows="8" style="width:100%">${esc(t)}</textarea><button class="btn pri" id="mclose" style="margin-top:10px">Close</button>`)}};
+const dgSure=(el,t)=>{if(el.dataset.sure)return true;el.dataset.sure=1;const o=el.textContent;el.textContent=t||"Tap again to delete";setTimeout(()=>{if(el.isConnected){delete el.dataset.sure;el.textContent=o}},4000);return false};
+
+/* ---------- interaction ---------- */
+document.addEventListener("click",async e=>{
+ const el=e.target.closest("[data-dg]");if(!el)return;
+ const [k,a,b]=el.dataset.dg.split("|"),cur=(decodeURIComponent(location.hash).split("-").slice(1).join("-")||"").split("/")[0],d=dgGet(cur),D=DG.d[cur]||{};
+ const it=()=>D.items.find(x=>x.id===a),ss=()=>D.sessions.find(x=>x.id===a),rp=()=>D.reports.find(x=>x.id===a);
+ switch(k){
+  case"new":return dgSettings();case"edit":return dgSettings(d);case"copy":return dgCopyForm(d);
+  case"link":return dgCopyText(location.href.split("#")[0]+"#delegations-"+a,d.status==="draft"?"Link copied. It works for others once you open the delegation.":"Link copied. Share it or add it to oilean.ie.");
+  case"retry":delete DG.d[a];return rerender();
+  case"join":case"signin":store.set("iyn-next","#delegations-"+a);location.hash=k==="join"?"#join":"#signin";return;
+  case"file":return dgOpenFile(a);
+  case"filter":DG.filter=a;return rerender();
+  case"reapply":DG.editing=true;return rerender();
+  case"withdraw":if(dgSure(el,"Tap again to withdraw"))dgAct(a,async()=>dgOk(await sb.rpc("dg_withdraw",{d:a})),"Application withdrawn",true);return;
+  case"accept":return dgAct(a,async()=>dgOk(await sb.rpc("dg_respond",{d:a,p_accept:true})),"You're in! Have a look at the reading to get started.",true);
+  case"refuse":if(dgSure(el,"Tap again to turn it down"))dgAct(a,async()=>dgOk(await sb.rpc("dg_respond",{d:a,p_accept:false})),"Thanks for letting us know",true);return;
+  case"release":if(dgSure(el,"Tap again to tell applicants"))dgAct(a,async()=>dgOk(await sb.rpc("dg_release",{d:a})),"Released. Applicants can see their result now.");return;
+  case"csv":return dgCsv(d,D);
+  case"emails":{const l=D.apps.filter(x=>x.status==="submitted"&&(DG.filter==="all"||x.stage===DG.filter));return dgCopyText(l.map(x=>x.email).join(", "),"Email addresses copied. Paste them into BCC.")}
+  case"pemails":return dgCopyText(D.people.map(x=>x.email).join(", "),"Email addresses copied. Paste them into BCC.");
+  case"appdel":if(dgSure(el))dgAct(cur,async()=>dgOk(await sb.from("delegation_applications").delete().eq("id",a)),"Application deleted",true);return;
+  case"addperson":{const l=D.all.filter(p=>!D.people.some(x=>x.user_id===p.id));if(!l.length){toast("Every member is already in this delegation.");return}
+   return dgForm("Add someone",[{k:"user_id",l:"Member",t:"select",opts:l.map(p=>[p.id,`${p.name} (${p.island})`])},{k:"role",l:"Role",v:"Delegate",req:1,max:60,help:"e.g. Head of Delegation, Deputy Head, Delegate"}],async o=>{dgOk(await sb.from("delegation_members").insert({...o,delegation_id:cur}));await dgBase();await dgLoad(cur);rerender();toast("Added")},{go:"Add",intro:"They need an Island Youth Network account first."})}
+  case"role":{const p=D.people.find(x=>x.user_id===a);return dgForm("Role for "+p.name,[{k:"role",l:"Role",v:p.role,req:1,max:60}],async o=>{dgOk(await sb.from("delegation_members").update(o).eq("delegation_id",cur).eq("user_id",a));await dgLoad(cur);rerender();toast("Saved")})}
+  case"removeperson":if(dgSure(el,"Tap again to remove"))dgAct(cur,async()=>{const si=D.shifts.filter(x=>x.user_id===a);for(const s of si)dgOk(await sb.rpc("dg_shift",{s:s.session_id,p_on:false,p_user:a}));dgOk(await sb.from("delegation_members").delete().eq("delegation_id",cur).eq("user_id",a))},"Removed from the delegation",true);return;
+  case"item":return dgItemForm(a,b);case"itemedit":return dgItemForm(cur,it().section,it());
+  case"itemdel":if(dgSure(el))dgAct(cur,async()=>{const i=it(),f=[i.file_path,...D.uploads.filter(u=>u.item_id===i.id).map(u=>u.file_path)];await dgRemoveFiles(f);dgOk(await sb.from("delegation_items").delete().eq("id",a))},"Deleted");return;
+  case"updel":if(dgSure(el))dgAct(cur,async()=>{const u=D.uploads.find(x=>x.id===a);await dgRemoveFiles([u.file_path]);dgOk(await sb.from("delegation_uploads").delete().eq("id",a))},"Deleted");return;
+  case"ses":return dgSessionForm(d);case"sesedit":return dgSessionForm(d,ss());
+  case"sesdel":if(dgSure(el))dgAct(cur,async()=>dgOk(await sb.from("delegation_sessions").delete().eq("id",a)),"Deleted");return;
+  case"shift":return dgAct(cur,async()=>dgOk(await sb.rpc("dg_shift",{s:a,p_on:b==="1"})),b==="1"?"You're down for this session":"You're off this session");
+  case"assign":if(!D.people.length){toast("Add people to the delegation first.");return}
+   return dgForm("Who's covering this session?",D.people.map((p,i)=>({k:"p"+i,l:p.name,t:"bool",v:D.shifts.some(x=>x.session_id===a&&x.user_id===p.user_id)})),async o=>{const ch=D.people.map((p,i)=>[p.user_id,!!o["p"+i],D.shifts.some(x=>x.session_id===a&&x.user_id===p.user_id)]).filter(x=>x[1]!==x[2]).sort((x,y)=>x[1]-y[1]);
+    try{for(const x of ch)dgOk(await sb.rpc("dg_shift",{s:a,p_on:x[1],p_user:x[0]}))}finally{await dgLoad(cur);rerender()}toast("Rota saved")});
+  case"rep":return dgReportForm(d);case"repedit":return dgReportForm(d,rp());
+  case"repdel":if(dgSure(el))dgAct(cur,async()=>dgOk(await sb.from("delegation_reports").delete().eq("id",a)),"Deleted");return;
+  case"repcopy":return dgCopyText([...D.reports].reverse().map(r=>[`${fmtD(r.report_on)}: ${r.headline}`,`${dgName(D,r.user_id)}${r.share_ok?" (OK to quote publicly)":" (internal only: ask before quoting)"}`,r.happened&&"What happened: "+r.happened,r.islands&&"What it means for islands: "+r.islands,r.next_steps&&"What's next: "+r.next_steps].filter(Boolean).join("\n")).join("\n\n"),"All reports copied");
+ }
+});
+document.addEventListener("change",async e=>{
+ const t=e.target,cur=(decodeURIComponent(location.hash).split("-").slice(1).join("-")||"").split("/")[0];
+ if(t.dataset.dgtick)return dgAct(cur,async()=>dgOk(t.checked?await sb.from("delegation_ticks").insert({item_id:t.dataset.dgtick,user_id:C.me.id}):await sb.from("delegation_ticks").delete().eq("item_id",t.dataset.dgtick).eq("user_id",C.me.id)));
+ if(t.dataset.dgstage){DG.openApp=t.dataset.dgstage;return dgAct(cur,async()=>dgOk(await sb.from("delegation_decisions").upsert({application_id:t.dataset.dgstage,stage:t.value,updated_at:new Date().toISOString()})),"Decision saved. Not released yet.")}
+ if(t.dataset.dgup&&t.files[0]){toast("Sending…");return dgAct(cur,async()=>{const up=await dgUpload(cur,"people/"+C.me.id,t.files[0]);const r=await sb.from("delegation_uploads").insert({...up,item_id:t.dataset.dgup,user_id:C.me.id});if(r.error){await dgRemoveFiles([up.file_path]).catch(()=>{});throw r.error}},"Sent. Only you and the team can open it.")}
+});
+document.addEventListener("toggle",e=>{if(e.target.dataset&&e.target.dataset.app&&e.target.open)DG.openApp=e.target.dataset.app},true);
+document.addEventListener("input",e=>{const f=e.target.closest("#dgapply");if(!f||!e.target.dataset.dq)return;const o={};f.querySelectorAll("[data-dq]").forEach(x=>o[x.dataset.dq]=x.value);store.set(dgDraftKey(f.dataset.id),o)});
+document.addEventListener("submit",async e=>{
+ const f=e.target;
+ if(f.id==="dgf")return dgFormSubmit(f);
+ if(f.id==="dgapply"){const id=f.dataset.id,o={},err=t=>$("dq-err").textContent=t;f.querySelectorAll("[data-dq]").forEach(x=>o[x.dataset.dq]=x.value.trim());
+  const miss=(dgGet(id).questions||[]).findIndex(q=>q.req&&!o[q.q]);if(miss>=0){err("Please answer every question marked *.");$("dq"+miss).focus();return}
+  if(!$("dq-ok").checked)return err("Please tick the box to agree before sending.");
+  const b=f.querySelector("[type=submit]");b.disabled=true;
+  try{dgOk(await sb.rpc("dg_apply",{d:id,p_answers:o,p_agree:true}));try{localStorage.removeItem(dgDraftKey(id))}catch(x){}DG.editing=false;await dgBase();route();toast("Application sent. Good luck!")}catch(x){err(friendly(x));b.disabled=false}return}
+ if(f.id==="dgtravel"){const id=f.dataset.id,o={delegation_id:id,user_id:C.me.id,booked:$("dt-booked").checked,updated_at:new Date().toISOString()};DG_TR.forEach(x=>o[x[0]]=$("dt-"+x[0]).value.trim()||null);return dgAct(id,async()=>dgOk(await sb.from("delegation_travel").upsert(o)),"Travel saved")}
+ if(f.classList.contains("dgreview")){const s=f.dataset.app,cur=(decodeURIComponent(location.hash).split("-").slice(1).join("-")||"").split("/")[0];DG.openApp=s;return dgAct(cur,async()=>dgOk(await sb.from("delegation_reviews").upsert({application_id:s,reviewer_id:C.me.id,score:+$("dr-"+s).value||null,note:$("dn-"+s).value.trim()||null,updated_at:new Date().toISOString()})),"Saved")}
+});
+
 /* ============ router ============ */
 let keepScroll=false;
 function route(){
+ if(C.me&&!C.loading&&["","#home"].includes(location.hash)){const nx=store.get("iyn-next",null);if(nx){store.set("iyn-next",null);location.hash=nx;return}}
  const h=decodeURIComponent(location.hash.slice(1)||"home");const [b,...r]=h.split("-");const a=r.join("-");
  let html,cur=b;
  if(C.loading)html=`<div class="welcome"><div style="text-align:center"><img class="lgn" src="${LOGO_N}" alt="" style="width:160px;opacity:.9"><p class="mute" style="margin-top:12px">Loading…</p></div></div>`;
@@ -1944,6 +2335,7 @@ function route(){
  else if(b==="opportunities")html=vOpps(oppWalled()?a:null);
  else if(b==="community")html=vCommunity(a||null);
  else if(b==="events")html=vEvents();
+ else if(b==="delegations")html=a?vDelegation(a):vDelegations();
  else if(b==="news"){html=vNews();cur=""}
  else if(b==="play")html=vPlay();
  else if(b==="search"){html=vSearch(a);cur=""}
@@ -1962,7 +2354,7 @@ document.addEventListener("click",async e=>{
  if(curRoute()==="home"&&homeClick(e))return;
  if(e.target.closest("#guest")){guest=true;store.set("iyn-guest",true);location.hash="#learn";return}
  document.querySelectorAll("details.calmenu[open]").forEach(d=>{if(!d.contains(e.target)||e.target.closest(".calpop a,.calpop button"))d.open=false});
- if(e.target.id==="mclose"||e.target.id==="modal"){closeModal();return}
+ if(e.target.id==="mclose"||(e.target.id==="modal"&&!$("dgf"))){closeModal();return}
  if(g("gzshare")){gzShare();return}
  if(g("adjphoto")){adjustPhoto();return}
  if(g("rmphoto")){act(()=>B.removePhoto(),"Photo removed");return}
@@ -2001,7 +2393,7 @@ document.addEventListener("click",async e=>{
  if(el=g("guide")){e.preventDefault();guideModal();return}
  if(el=g("review")){const [uid2,st]=el.dataset.review.split("|");if(st==="declined"&&!el.dataset.sure){el.dataset.sure=1;el.textContent="Tap again to decline";return}act(()=>B.review(uid2,st),st==="approved"?"Approved. They have full access now.":"Declined.");return}
  if(el=g("mod")){const [rid,action]=el.dataset.mod.split("|");const r=C.reports.find(x=>String(x.id)===rid);if(r)act(()=>B.moderate(r,action),action==="removed"?"Message removed":"Report closed");return}
- if(el=g("mydata")){openModal(`<h2 id="mt">Your data</h2><p class="mute">Everything the app stores about you.</p><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--tint);padding:12px;border-radius:12px;max-height:45vh;overflow:auto">${esc(JSON.stringify({profile:C.me,progress:C.prog,saved_opportunities:[...C.saved],events:[...C.rsvps]},null,2))}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="mclose">Close</button><button class="btn" data-delete="1">Delete my account</button></div>`);return}
+ if(el=g("mydata")){openModal(`<h2 id="mt">Your data</h2><p class="mute">Everything the app stores about you.</p><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--tint);padding:12px;border-radius:12px;max-height:45vh;overflow:auto">${esc(JSON.stringify({profile:C.me,progress:C.prog,saved_opportunities:[...C.saved],events:[...C.rsvps],delegation_applications:Object.values(DG.apps),delegations:[...DG.mine]},null,2))}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="mclose">Close</button><button class="btn" data-delete="1">Delete my account</button></div>`);return}
  if(el=g("delete")){if(el.dataset.delete==="1"){el.dataset.delete="2";el.textContent="Press again to delete everything";el.classList.add("sun");return}closeModal();act(async()=>{await B.deleteAccount();guest=false;store.set("iyn-guest",false);location.hash="#home"},"Your account and data have been deleted.");return}
  if(el=g("signout")){act(async()=>{await B.signOut();location.hash="#home"},"Signed out");return}
  if(pickFor&&!e.target.closest(".picker")){pickFor=null;const box=$("msgs");if(box)box.innerHTML=msgList(box.dataset.room)}
@@ -2075,7 +2467,7 @@ document.addEventListener("submit",async e=>{
  if(f.id==="evf"){const t=$("ev-t").value.trim(),d=$("ev-d").value;if(!t||!d){toast("Please add a title and date.");return}
   act(()=>B.addEvent({title:t,starts_on:d,place:$("ev-w").value.trim()||"Online",description:$("ev-s").value.trim(),url:$("ev-u").value.trim()||null}),"Event added");return}
 });
-window.addEventListener("hashchange",()=>{if(location.hash!=="#join")su.done=null;pickFor=null;route()});
+window.addEventListener("hashchange",()=>{if(location.hash!=="#join")su.done=null;DG.editing=false;pickFor=null;route()});
 window.addEventListener("scroll",()=>{$("topbar").classList.toggle("scrolled",scrollY>4)},{passive:true});
 
 /* ============ start ============ */

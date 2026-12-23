@@ -175,3 +175,16 @@ members list).
 To add or edit islands: content manager > Island Guesser. Each island needs six
 short, factual clues in order (waters, size, people, languages, known for, part of),
 plus latitude and longitude from its Wikipedia page.
+
+
+DELEGATIONS
+-----------
+Open Delegations in the app (side menu; on a phone, from Opportunities or Profile > Team tools).
+Team members can: create a delegation as a draft, write the application questions, add
+information files, then set it to Open. Each delegation has its own link to put on oilean.ie.
+Applicants need an approved account. Mark each application (offer, waiting list, not this time),
+then press Release decisions: nobody sees a result before that. Results show in the app only;
+no emails are sent automatically, so use "Copy these email addresses" to write to people.
+People who accept a place get the delegation's reading, documents, travel, sessions and reports.
+Files here are private, unlike the content manager's Files tab. 20 MB max each.
+Delete applications, travel details and documents when a delegation is over and you no longer need them.
