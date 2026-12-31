@@ -30,6 +30,7 @@ button{cursor:pointer}
 .tabs{display:flex;gap:4px;overflow-x:auto;max-width:960px;margin:10px auto 0;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{flex:none;border:0;background:none;color:#cfe3ec;padding:10px 12px;font-weight:600;border-bottom:3px solid transparent;font-size:.92rem}
+.tabs .cnt{display:inline-block;min-width:20px;padding:1px 6px;border-radius:10px;background:#c8401f;color:#fff;font-size:.78rem;text-align:center}
 .tabs button[aria-current=true]{color:#fff;border-bottom-color:var(--sun)}
 main{max-width:960px;margin:0 auto;padding:18px 14px 80px}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
@@ -123,7 +124,7 @@ const S={
   line:r=>[r.title,[r.tag,r.source,fmtD(r.published_on)].filter(Boolean).join(" · "),""],img:r=>r.image_url,
   fields:[{k:"title",l:"Headline",req:1},{k:"tag",l:"Label",def:"News",help:"Short label, e.g. Network, EU, COP31"},{k:"summary",l:"Summary",t:"textarea"},{k:"source",l:"Source",def:"Oileán"},{k:"url",l:"Link to the full story",t:"url"},{k:"image_url",l:"Image (optional)",t:"image"},{k:"published_on",l:"Date",t:"date",def:()=>new Date().toISOString().slice(0,10)}]}
 };
-const TABS=[["announcements","Announcements"],["talks","Talks"],["events","Events"],["opportunities","Opportunities"],["news","News"],["islands","Island Guesser"],["front","Front page"],["known_islands","Recognised islands"],["banned_words","Banned words"],["members","Members"],["files","Files"]];
+const TABS=[["reports","Reports"],["announcements","Announcements"],["talks","Talks"],["events","Events"],["opportunities","Opportunities"],["news","News"],["islands","Island Guesser"],["front","Front page"],["known_islands","Recognised islands"],["banned_words","Banned words"],["members","Members"],["files","Files"]];
 
 /* ---------- start ---------- */
 async function start(){
@@ -143,28 +144,38 @@ async function afterLogin(session){
  const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id);
  me=p&&p[0];
  if(!me||me.role!=="team"){await sb.auth.signOut();return login("This account isn't on the Island Youth Network team. Ask Adam to add you.")}
- $("out").hidden=false;$("tabs").hidden=false;drawTabs();go(location.hash.slice(1)||"announcements");
+ $("out").hidden=false;$("tabs").hidden=false;await countReports();
+ let first=location.hash.slice(1);
+ if(!first){const {count}=openReports?{}:await sb.from("profiles").select("id",{count:"exact",head:true}).eq("status","pending");first=openReports?"reports":count?"members":"announcements"}
+ go(first);
 }
-function drawTabs(){$("tabs").innerHTML=TABS.map(t=>`<button data-tab="${t[0]}" aria-current="${tab===t[0]}">${t[1]}</button>`).join("")}
-function go(t){tab=TABS.some(x=>x[0]===t)?t:"announcements";editing=null;history.replaceState(null,"","#"+tab);drawTabs();render()}
+let openReports=0,focusRep="";
+async function countReports(){const {count}=await sb.from("reports").select("id",{count:"exact",head:true}).eq("status","open");openReports=count||0;drawTabs()}
+function drawTabs(){$("tabs").innerHTML=TABS.map(t=>`<button data-tab="${t[0]}" aria-current="${tab===t[0]}">${t[1]}${t[0]==="reports"&&openReports?` <span class="cnt">${openReports}</span>`:""}</button>`).join("")}
+function go(t){const m=/^reports-(\d+)$/.exec(t);focusRep=m?m[1]:"";if(m)t="reports"; /* the alert email links straight to one report */
+ tab=TABS.some(x=>x[0]===t)?t:"announcements";editing=null;history.replaceState(null,"","#"+tab);drawTabs();render()}
 
 /* ---------- data ---------- */
 async function load(key){
  if(S[key]){const s=S[key];const {data:rows,error}=await sb.from(s.table).select("*").order(s.order[0],{ascending:s.order[1]});if(error)throw error;data[key]=s.sort?[...rows].sort(s.sort):rows;return}
  if(key==="announcements"){const {data:rows,error}=await sb.from("messages").select("*").eq("channel_id","announcements").order("created_at",{ascending:false}).limit(100);if(error)throw error;data.announcements=rows;return}
  if(key==="front"){const {data:rows,error}=await sb.from("site_settings").select("*");if(error)throw error;data.front={};rows.forEach(r=>data.front[r.key]=r.value);return}
- if(key==="members"){const [p,r]=await Promise.all([sb.from("profiles").select("*").order("created_at",{ascending:false}),sb.from("reports").select("*").eq("status","open")]);if(p.error)throw p.error;data.members=p.data;data.reports=r.data||[];
+ if(key==="reports"){const q=()=>sb.from("reports").select("*,reporter:profiles!reports_reporter_id_fkey(name),message:messages!reports_message_id_fkey(id,body,author_name,author_island,created_at,removed,channel:channels(name))");
+  const [o,d]=await Promise.all([q().eq("status","open").order("created_at",{ascending:false}),q().neq("status","open").order("created_at",{ascending:false}).limit(30)]);
+  if(o.error)throw o.error;if(d.error)throw d.error;data.reports=o.data;data.reviewed=d.data;openReports=o.data.length;drawTabs();return}
+ if(key==="members"){const [p]=await Promise.all([sb.from("profiles").select("*").order("created_at",{ascending:false})]);if(p.error)throw p.error;data.members=p.data;
   const q=await sb.rpc("review_queue");data.queue=q.data||[];
   data.photos={};const paths=p.data.filter(m=>m.avatar_path).map(m=>m.avatar_path);
   if(paths.length){const {data:u}=await sb.storage.from("avatars").createSignedUrls(paths,3600);const by={};(u||[]).forEach(x=>{if(x.signedUrl)by[x.path]=x.signedUrl});p.data.forEach(m=>{if(by[m.avatar_path])data.photos[m.id]=by[m.avatar_path]})}
-  const ids=[...new Set((r.data||[]).map(x=>x.message_id))];data.reported={};for(const id of ids){const {data:m}=await sb.from("messages").select("*").eq("id",id);if(m&&m[0])data.reported[id]=m[0]}return}
+  return}
  if(key==="files"){const {data:rows,error}=await sb.storage.from("uploads").list("",{limit:200,sortBy:{column:"created_at",order:"desc"}});if(error)throw error;data.files=(rows||[]).filter(f=>f.name&&!f.name.startsWith("."));return}
 }
 async function render(){
  $("main").innerHTML=`<p class="empty">Loading…</p>`;
  try{await load(tab)}catch(e){$("main").innerHTML=`<p class="err">${esc(friendly(e))}</p>`;return}
- const v={announcements:vAnn,front:vFront,members:vMembers,files:vFiles}[tab];
+ const v={reports:vReports,announcements:vAnn,front:vFront,members:vMembers,files:vFiles}[tab];
  $("main").innerHTML=v?v():(editing?vForm(tab):vList(tab));
+ if(tab==="reports"&&focusRep){const el=$("rep-"+focusRep);if(el)el.scrollIntoView({block:"center"});focusRep=""}
 }
 const pubUrl=name=>sb.storage.from("uploads").getPublicUrl(name).data.publicUrl;
 async function upload(file){
@@ -241,6 +252,16 @@ function vFront(){
  <div class="fld"><label for="sno">Note under the figures</label><input id="sno" value="${esc(st.note||"")}"></div>
  <div class="formacts"><button class="btn pri" type="submit">Save front page</button></div></form>`;
 }
+/* ---------- reported messages ---------- */
+function vReports(){
+ const row=(r,open)=>{const m=r.message||{},id=`${r.id}|`;
+  return `<div class="item" id="rep-${r.id}"${String(r.id)===focusRep?' style="outline:3px solid var(--sun)"':""}><div class="txt"><b style="font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.body||"(message no longer exists)")}</b><span class="meta">Posted by ${esc(m.author_name)}, ${esc(m.author_island)} in #${esc(m.channel&&m.channel.name)} · ${esc(fmtT(m.created_at))}</span><span class="meta">Reported by ${esc((r.reporter&&r.reporter.name)||"a member")} · ${esc(fmtT(r.created_at))}</span><span class="meta"><b>Reason:</b> ${esc(r.reason||"Not given")}</span>${open?"":`<div style="margin-top:4px">${m.removed?'<span class="tag warn">Removed</span>':'<span class="tag ok">Kept</span>'}</div>`}</div>
+  <div class="acts">${open?`<button class="btn sm danger" data-rep="${id}removed|${m.id}">Remove message</button><button class="btn sm" data-rep="${id}kept|${m.id}">Keep message</button>`:m.removed?`<button class="btn sm" data-rep="${id}restore|${m.id}">Put it back</button>`:""}</div></div>`};
+ const o=data.reports||[],d=data.reviewed||[];
+ return `<div class="bar"><h1>Reports</h1></div><p class="note">Messages that members have reported. Removing one hides it from everyone except the team. The person who posted it isn't told who reported them.</p>
+ <div class="list">${o.length?o.map(r=>row(r,1)).join(""):`<p class="empty">Nothing to review. New reports appear here, and you get an email.</p>`}</div>
+ ${d.length?`<h2 style="font-size:1.05rem;margin:22px 0 10px">Already reviewed</h2><div class="list">${d.map(r=>row(r,0)).join("")}</div>`:""}`;
+}
 /* ---------- members ---------- */
 let mf=null;
 function vMembers(){
@@ -248,9 +269,7 @@ function vMembers(){
  if(!mf)mf=waiting.length?"waiting":"all";
  let rows=(data.members||[]).filter(m=>m.status==="approved"||m.role==="team");
  if(mf==="team")rows=rows.filter(m=>m.role==="team");
- const reps=data.reports||[];
  return `<div class="bar"><h1>Members</h1><span class="seg">${[["waiting","To approve ("+waiting.length+")"],["all","Members ("+rows.length+")"],["team","Team"]].concat(auto.length?[["auto","Auto-approved ("+auto.length+")"]]:[]).concat(declined.length?[["declined","Declined ("+declined.length+")"]]:[]).map(s=>`<button data-mf="${s[0]}" aria-pressed="${mf===s[0]}">${s[1]}</button>`).join("")}</span></div>
- ${reps.length?`<div class="card" style="margin-bottom:14px;border-color:#f3c9b8"><h2 style="font-size:1.05rem">Reported messages (${reps.length})</h2>${reps.map(r=>{const m=data.reported[r.message_id];return `<div class="item" style="margin-top:10px"><div class="txt"><b style="font-weight:500">${esc(m?m.body:"(message not found)")}</b><span class="meta">${esc(m?m.author_name+" in # "+m.channel_id:"")}${r.reason?" · Reason: "+esc(r.reason):""}</span></div><div class="acts"><button class="btn sm danger" data-rep="${r.id}|removed|${r.message_id}">Remove message</button><button class="btn sm" data-rep="${r.id}|kept|${r.message_id}">Keep</button></div></div>`}).join("")}</div>`:""}
  ${mf==="waiting"||mf==="declined"||mf==="auto"?`<p class="note">${mf==="auto"?"These people were let in automatically in the last 30 days because their island is on the recognised list. Have a quick look, and decline anyone who doesn't look genuine: they lose access straight away.":"New accounts can't see the community, talks or members list until you approve them. Anyone whose island is on the recognised list is approved automatically once they confirm their email, so these are the ones the filter couldn't place. Check they're from an island community and 18 or over."}</p><div class="list">${(mf==="waiting"?waiting:mf==="auto"?auto:declined).length?(mf==="waiting"?waiting:mf==="auto"?auto:declined).map(a=>`<div class="item"><div class="txt"><b>${esc(a.name)}</b><span class="meta">${esc(a.island)}${a.country?", "+esc(a.country):""} · ${esc(a.region)} · ${esc(a.age_band)} · signed up ${esc(fmtD(a.created_at))}</span><div style="margin-top:4px">${a.island_check==="recognised"?'<span class="tag ok">Island recognised</span>':a.island_check==="mainland"?'<span class="tag warn">Mainland: please check</span>':'<span class="tag warn">Island not recognised: please check</span>'}${a.from_island?`<span class="tag">${a.from_island==="lives"?"Lives on the island":"From the island, lives elsewhere"}</span>`:""}</div><span class="meta">${esc(a.email)}${a.email_confirmed?"":' · <span class="tag warn">Email not confirmed yet</span>'}</span>${a.join_reason?`<p style="margin:8px 0 0;white-space:pre-wrap">“${esc(a.join_reason)}”</p>`:`<p class="meta" style="margin-top:6px">No reason given.</p>`}${(a.interests||[]).length?`<div style="margin-top:6px">${a.interests.map(i=>`<span class="tag">${esc(i)}</span>`).join("")}</div>`:""}</div>
   <div class="acts">${a.status!=="approved"?`<button class="btn sm sun" data-approve="${a.id}|approved">Approve</button>`:""}${a.status!=="declined"?`<button class="btn sm danger" data-approve="${a.id}|declined">${a.status==="approved"?"Remove access":"Decline"}</button>`:""}</div></div>`).join(""):`<p class="empty">${mf==="waiting"?"No one is waiting for approval.":mf==="auto"?"No automatic approvals in the last 30 days.":"No declined accounts."}</p>`}</div>`:`
  <div class="list">${rows.length?rows.map(m=>`<div class="item">${data.photos[m.id]?`<img class="thumb" src="${esc(data.photos[m.id])}" alt="" style="border-radius:50%">`:""}<div class="txt"><b>${esc(m.name)}</b><span class="meta">${esc(m.island)} · ${esc(m.region)} · ${esc(m.age_band)} · joined ${esc(fmtD(m.created_at))}</span><div>${m.role==="team"?'<span class="tag ok">Team</span>':""}${m.in_directory?'<span class="tag">In members list</span>':""}</div></div>
@@ -281,7 +300,11 @@ document.addEventListener("click",async e=>{
  if(el=g("mf")){mf=el.dataset.mf;$("main").innerHTML=vMembers();return}
  if(el=g("approve")){const [id,st]=el.dataset.approve.split("|");if(st==="declined"&&!confirmed(el))return;run(async()=>{const {error}=await sb.from("profiles").update({status:st}).eq("id",id);if(error)throw error},st==="approved"?"Approved. They have full access now.":"Declined.");return}
  if(el=g("role")){if(!confirmed(el))return;const [id,role]=el.dataset.role.split("|");run(async()=>{const {error}=await sb.from("profiles").update({role}).eq("id",id);if(error)throw error},role==="team"?"Added to the team":"Removed from the team");return}
- if(el=g("rep")){const [rid,action,mid]=el.dataset.rep.split("|");run(async()=>{if(action==="removed"){const {error}=await sb.from("messages").update({removed:true}).eq("id",mid);if(error)throw error}const {error}=await sb.from("reports").update({status:action}).eq("id",rid);if(error)throw error},action==="removed"?"Message removed":"Report closed");return}
+ if(el=g("rep")){const [rid,action,mid]=el.dataset.rep.split("|");run(async()=>{
+  if(action!=="kept"){const {error}=await sb.from("messages").update({removed:action==="removed"}).eq("id",mid);if(error)throw error}
+  const st=action==="removed"?"removed":"kept",q=sb.from("reports").update({status:st});
+  const {error}=await(action==="kept"?q.eq("id",rid):action==="removed"?q.eq("message_id",mid).eq("status","open"):q.eq("message_id",mid));if(error)throw error;
+ },action==="removed"?"Message removed":action==="restore"?"Message is back":"Message kept");return}
  if(el=g("rmphoto")){if(!confirmed(el))return;const [id,path]=el.dataset.rmphoto.split("|");run(async()=>{const {error}=await sb.from("profiles").update({avatar_path:null}).eq("id",id);if(error)throw error;await sb.storage.from("avatars").remove([path,path.replace(/\.jpg$/,"-src.jpg")])},"Photo removed");return}
  if(el=g("copy")){try{await navigator.clipboard.writeText(el.dataset.copy);toast("Link copied")}catch(x){prompt("Copy this link:",el.dataset.copy)}return}
  if(el=g("delfile")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.storage.from("uploads").remove([el.dataset.delfile]);if(error)throw error},"File deleted");return}
