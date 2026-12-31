@@ -99,7 +99,7 @@ const S={
   fields:[{k:"title",l:"Title",req:1},{k:"speaker",l:"Speaker",req:1},{k:"speaker_role",l:"Speaker's role or organisation"},{k:"topic",l:"Topic",def:"General",help:"e.g. UN processes, Funding, Ocean"},{k:"video_url",l:"Video link",t:"url",help:"YouTube, Vimeo or a link to an .mp4 file"},{k:"duration_min",l:"Length in minutes",t:"number"},{k:"recorded_on",l:"Recorded on",t:"date"},{k:"summary",l:"Summary",t:"textarea"},{k:"key_points",l:"Key points",t:"lines",help:"One per line"},{k:"resources",l:"Resources",t:"links",help:"Slides, reading or links. Upload a PDF or add a link."},{k:"published",l:"Show to members",t:"bool",def:true},{k:"sample",l:"Mark as sample",t:"bool",def:false}]},
  events:{label:"Events",one:"event",table:"events",order:["starts_on",false],
   line:r=>[r.title,[fmtD(r.starts_on),r.place].filter(Boolean).join(" · "),new Date(r.starts_on)<new Date(new Date().toDateString())?'<span class="tag">Past</span>':'<span class="tag ok">Upcoming</span>'],
-  fields:[{k:"title",l:"Title",req:1},{k:"starts_on",l:"Date",t:"date",req:1},{k:"place",l:"Where",def:"Online"},{k:"url",l:"Link (optional)",t:"url",help:"Registration page, Zoom link page or more information"},{k:"description",l:"Description",t:"textarea"}]},
+  fields:[{k:"title",l:"Title",req:1},{k:"starts_on",l:"Date",t:"date",req:1},{k:"starts_at",l:"Start time, Irish time (optional)",t:"irishtime",help:"Members see it in their own time zone"},{k:"place",l:"Where",def:"Online"},{k:"url",l:"Link (optional)",t:"url",help:"Registration page, Zoom link page or more information"},{k:"description",l:"Description",t:"textarea"}]},
  opportunities:{label:"Opportunities",one:"opportunity",table:"opportunities",order:["created_at",false],
   line:r=>[r.title,[r.org,r.deadline?"Deadline "+fmtD(r.deadline):r.deadline_note].filter(Boolean).join(" · "),(r.iyn?'<span class="tag ok">Island Youth Network · Virtual</span> ':'')+(r.public_preview?'<span class="tag">Visitors can see</span> ':'')+(r.status==="pending"?'<span class="tag warn">Suggested by a member</span>':r.status==="rejected"?'<span class="tag">Not published</span>':(r.deadline&&new Date(r.deadline)<new Date(new Date().toDateString())?'<span class="tag">Closed</span>':'<span class="tag ok">Live</span>'))],
   sort:(a,b)=>(a.status==="pending"?0:1)-(b.status==="pending"?0:1)||(b.iyn?1:0)-(a.iyn?1:0)||(a.sort_order??99)-(b.sort_order??99),
@@ -174,6 +174,11 @@ async function upload(file){
  if(error)throw error;return {name,url:pubUrl(name)};
 }
 
+/* ---------- event times, typed and shown in Irish time ---------- */
+const irishTime=t=>t?new Date(t).toLocaleTimeString("en-GB",{timeZone:"Europe/Dublin",hour:"2-digit",minute:"2-digit"}):"";
+function irishToUtc(day,time){const g=new Date(`${day}T${time}:00Z`),m=x=>{const [h,n]=x.split(":");return h*60+ +n};
+ return new Date(g-((m(irishTime(g))-m(time)+1440)%1440)*6e4).toISOString()}
+
 /* ---------- generic lists and forms ---------- */
 function vList(key){
  const s=S[key],rows=data[key]||[];
@@ -190,6 +195,7 @@ function fieldHTML(f,val){
   case "image":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><input id="${id}" type="url" value="${esc(val||"")}" placeholder="https://..."><div class="uploadrow">${val?`<img class="thumb" src="${esc(val)}" alt="">`:""}<label class="btn sm">Upload an image<input type="file" data-setimg="${id}" accept="image/*" hidden></label></div>${help}</div>`;
   case "bool":return `<label class="ck"><input type="checkbox" id="${id}"${val?" checked":""}> ${esc(f.l)}</label>`;
   case "select":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><select id="${id}">${f.opts.map(o=>`<option value="${esc(o)}"${o===val?" selected":""}>${esc((f.labels&&f.labels[o])||o)}</option>`).join("")}</select>${help}</div>`;
+  case "irishtime":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><input id="${id}" type="time" value="${esc(irishTime(val))}">${help}</div>`;
   default:return `<div class="fld"><label for="${id}">${esc(f.l)}${f.req?" *":""}</label><input id="${id}" type="${f.t==="url"?"url":f.t==="date"?"date":f.t==="number"?"number":"text"}"${f.t==="number"?' step="any"':""} value="${esc(val??"")}"${f.t==="url"?' placeholder="https://..."':""}>${help}</div>`;
  }
 }
@@ -209,6 +215,7 @@ function readForm(key){
   if(key==="banned_words"&&typeof v==="string")v=v.toLowerCase();
   if(f.count&&v.length!==f.count)throw new Error(`"${f.l}" needs exactly ${f.count} lines. You have ${v.length}.`);
   if((f.t==="url"||f.t==="image")&&v&&!/^https:\/\//.test(v))throw new Error(`"${f.l}" should start with https://`);
+  if(f.t==="irishtime"&&v)v=irishToUtc(out.starts_on,v);
   out[f.k]=v}
  return out;
 }

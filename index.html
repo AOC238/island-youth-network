@@ -920,6 +920,7 @@ const Demo={
  async signUp(f){L.me={id:"me",name:f.name,island:f.island,region:f.region,age_band:f.age_band,interests:f.interests,join_reason:f.join_reason||"",status:"approved",role:"member",in_directory:false,bio:"",email:f.email,created_at:new Date().toISOString()};saveL();await this.init();return{ok:true}},
  async signIn(){return{error:"In demo mode, accounts only exist on this device. Create an account instead."}},
  async signOut(){L.me=null;saveL();await this.init()},
+ async resend(){return{ok:true}},
  async resetPassword(){return{error:"Password reset works once the app is connected to its database."}},
  async updatePassword(){return{}},
  async updateProfile(f){Object.assign(L.me,f);saveL();C.me=L.me;C.members=C.me.in_directory?[C.me,...DEMO_MEMBERS]:DEMO_MEMBERS},
@@ -949,10 +950,14 @@ const Demo={
 
 /* ============ backend: live database (Supabase) ============ */
 let sb=null,rtOn=false,loadingUser=null;
+/* Old or already-used email links come back with the reason in the address. Show a page that helps, not "Page not found". */
+const linkFailed=/(^|[#?&])error(_code|_description)?=/.test(location.hash)||/[?&]error_code=/.test(location.search);
+if(linkFailed)history.replaceState(null,"",location.pathname+"#linkproblem");
 const friendly=e=>{const m=(e&&e.message)||String(e||"");
  if(/Invalid login/i.test(m))return"That email and password don't match. Check them, or reset your password.";
  if(/already registered/i.test(m))return"There's already an account with that email. Try signing in.";
  if(/Email not confirmed/i.test(m))return"Please confirm your email first: check your inbox for the link.";
+ if(/only request this after/i.test(m))return"We've just sent one. Please wait a minute before asking for another.";
  if(/rate limit/i.test(m))return"Too many emails were sent just now. Please wait a few minutes and try again.";
  if(/Password should be/i.test(m))return"Please choose a password of at least 8 characters.";
  if(/row-level security/i.test(m))return"You don't have permission to do that.";
@@ -1046,10 +1051,12 @@ const Live={
   return loadingUser;
  },
  async signUp(f){const {data,error}=await sb.auth.signUp({email:f.email,password:f.password,options:{data:{name:f.name,island:f.island,country:f.country||"",from_island:f.from_island,region:f.region,age_band:f.age_band,interests:f.interests,join_reason:f.join_reason||""},emailRedirectTo:location.origin+location.pathname}});
-  if(error)return{error:friendly(error)};if(!data.session)return{confirm:true};await this.loadUser();return{ok:true}},
+  if(error)return{error:friendly(error)};if(data.user&&data.user.identities&&!data.user.identities.length)return{exists:true}; /* Supabase answers as if it worked, but sends no email */
+  if(!data.session)return{confirm:true};await this.loadUser();return{ok:true}},
  async signIn(email,password){const {error}=await sb.auth.signInWithPassword({email,password});if(error)return{error:friendly(error)};await this.loadUser();return{ok:true}},
  async signOut(){await sb.auth.signOut();C.pending=null;await this.loadUser()},
  async resetPassword(email){const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});return error?{error:friendly(error)}:{ok:true}},
+ async resend(email){const {error}=await sb.auth.resend({type:"signup",email,options:{emailRedirectTo:location.origin+location.pathname}});return error?{error:friendly(error)}:{ok:true}},
  async updatePassword(pw){const {error}=await sb.auth.updateUser({password:pw});return error?{error:friendly(error)}:{ok:true}},
  async updateProfile(f){const {error}=await sb.from("profiles").update(f).eq("id",C.me.id);if(error)throw error;Object.assign(C.me,f);const {data}=await sb.from("directory").select("*").order("created_at",{ascending:false});C.members=data||C.members},
  async post(ch,body,pinned,asTeam){const {data,error}=await sb.from("messages").insert({channel_id:ch,body,pinned:!!pinned,author_team:!!asTeam,user_id:C.me.id,author_name:C.me.name,author_island:C.me.island}).select();if(error)throw error;(data||[]).forEach(m=>addMsg({...m,mine:true}))},
@@ -1073,7 +1080,7 @@ const Live={
  async islandCheck(n){const {data,error}=await sb.rpc("island_status",{p_island:n});if(error)throw error;return data},
  async islandNames(){const {data}=await sb.rpc("island_names");return data||[]},
  async review(userId,status){const {error}=await sb.from("profiles").update({status}).eq("id",userId);if(error)throw error;C.awaiting=C.awaiting.filter(x=>x.id!==userId)},
- async deleteAccount(){await dgForgetMe().catch(()=>{});if(C.me&&C.me.avatar_path)await sb.storage.from("avatars").remove([C.me.avatar_path,srcOf(C.me.avatar_path)]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
+ async deleteAccount(){await dgForgetMe().catch(()=>{});const u=C.me||C.pending;if(u&&u.avatar_path)await sb.storage.from("avatars").remove([u.avatar_path,srcOf(u.avatar_path)]);const {error}=await sb.rpc("delete_my_account");if(error)throw error;await sb.auth.signOut();await this.loadUser()},
  async setTeam(){}
 };
 const B=LIVE?Live:Demo;
@@ -1095,9 +1102,9 @@ function drawNav(cur){
  const u=unreadAll();
  const a=t=>`<a href="#${t[0]}" aria-current="${cur===t[0]?"page":"false"}">${IC[t[2]]}<span>${t[1]}</span>${t[0]==="community"&&u?`<span class="dot" aria-label="${u} unread">${u>99?"99+":u}</span>`:""}</a>`;
  $("nav1").innerHTML=TABS.filter(t=>t[0]!=="play"&&(t[0]!=="delegations"||dgPortal())).map(a).join("");$("nav2").innerHTML=TABS.filter(t=>t[0]!=="play"&&t[0]!=="delegations").map(a).join("");
- $("side-me").innerHTML=C.me?`${av(C.me.name,"",false,C.me.id)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">Join the network</b><small>or sign in</small></span>`;
- $("side-me").href=C.me?"#profile":"#join";
- $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):C.pending?`<span class="btn sm">Pending</span>`:`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":C.pending?"#profile":"#join";
+ $("side-me").innerHTML=C.me?`${av(C.me.name,"",false,C.me.id)}<span><b style="display:block;font-size:.92rem">${esc(C.me.name)}</b><small>${esc(C.me.island)}</small></span>`:`<span class="av" style="background:var(--sun);color:#1b1300">+</span><span><b style="display:block;font-size:.92rem">${C.pending?esc(C.pending.name):"Join the network"}</b><small>${C.pending?(C.pending.status==="declined"?"Not approved":"Waiting for approval"):"or sign in"}</small></span>`;
+ $("side-me").href=C.me||C.pending?"#profile":"#join";
+ $("top-me").innerHTML=C.me?av(C.me.name,"sm",false,C.me.id):C.pending?`<span class="btn sm">${C.pending.status==="declined"?"Account":"Pending"}</span>`:`<span class="btn sun sm">Join</span>`;$("top-me").href=C.me?"#profile":C.pending?"#profile":"#join";
  if(window.IYN_APP&&navigator.setAppBadge){u?navigator.setAppBadge(u).catch(()=>{}):navigator.clearAppBadge&&navigator.clearAppBadge().catch(()=>{})}
 }
 const demoBanner=()=>LIVE?"":`<div class="banner"><span><b>Demo mode.</b> Accounts and messages are saved only on this device until the app is connected to its database.</span></div>`;
@@ -1110,7 +1117,8 @@ async function suHint(){const i=$("su-i"),h=$("su-ichk");if(!i||!h)return;const 
  try{const c=await B.islandCheck(v);if($("su-i")&&$("su-i").value.trim()===v)h.innerHTML=c==="recognised"?'<span style="color:#1f8a5b;font-weight:700">✓ Island recognised.</span> You\'ll get access as soon as you confirm your email.':"We don't recognise that island automatically, so the team will check your account. That's fine, it just takes a day or two."}catch(e){h.textContent=""}}
 function vJoin(){
  if(C.me)return vHome();
- if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account.</p>${su.check==="recognised"?`<p style="margin-top:8px">Once you've confirmed, you're in. Sign in and you'll have full access to the community, talks and members list.</p>`:`<p style="margin-top:8px">Then the Island Youth Network team will check your account, because we didn't recognise your island automatically. Once you're approved, you'll have full access. This usually takes a day or two.</p>`}<p class="mute" style="margin-top:10px">Can't find it? Check your spam folder.</p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
+ if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account.</p>${su.check==="recognised"?`<p style="margin-top:8px">Once you've confirmed, you're in. Sign in and you'll have full access to the community, talks and members list.</p>`:`<p style="margin-top:8px">Then the Island Youth Network team will check your account, because we didn't recognise your island automatically. Once you're approved, you'll have full access. This usually takes a day or two.</p>`}<p class="mute" style="margin-top:10px">Can't find it? Check your spam folder, or <button class="linkbtn" type="button" data-resend="${esc(su.d.email)}">send it again</button>.</p><p class="mute" id="mail-msg" role="status" style="margin-top:8px"></p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
+ if(su.done==="exists")return `<div class="welcome"><div class="wbox card"><span class="kick">Welcome back</span><h2 style="font-size:1.6rem;margin-top:8px">You already have an account</h2><p style="margin-top:8px">There's already an account for <b>${esc(su.d.email)}</b>, so you can just sign in. If you've forgotten your password, we'll email you a link to choose a new one.</p><p class="mute" id="mail-msg" role="status" style="margin-top:8px"></p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><a class="btn pri" href="#signin">Sign in</a><button class="btn" type="button" data-resetpw="${esc(su.d.email)}">Reset my password</button></div></div></div>`;
  const steps=`<div class="wsteps">${[1,2,3].map(n=>`<i class="${n<=su.step?"on":""}"></i>`).join("")}</div>`,d=su.d;
  const top=`<img src="${LOGO_N}" alt="Island Youth Network" style="width:150px;display:block;margin-bottom:18px" class="lg-light">`;
  if(su.step===1){suLoadNames();setTimeout(suHint,0)}
@@ -1145,17 +1153,32 @@ function vPending(){const u=C.pending,first=esc((u.name||"").split(" ")[0]);
  return `<div class="welcome"><div class="wbox card"><span class="kick">${declined?"Account not approved":"Waiting for approval"}</span><h2 style="font-size:1.6rem;margin-top:8px">${declined?`Sorry, ${first}`:`Thanks for joining, ${first}!`}</h2>
  ${declined?`<p style="margin-top:8px">The Island Youth Network team wasn't able to approve your account. If you think this is a mistake, contact Oileán at <a href="mailto:info@oilean.ie">info@oilean.ie</a>.</p>`:`<p style="margin-top:8px">The Island Youth Network team checks every new account before giving access to the community, talks and members list. This usually takes a day or two. Sign in again after that to get started.</p>
  <p class="mute" style="margin-top:10px">In the meantime you can browse opportunities, events and news, and play Island Guesser.</p>`}
- <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><a class="btn pri" href="#opportunities">Browse opportunities</a><button class="btn" data-signout="1">Sign out</button></div></div></div>`}
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><a class="btn pri" href="#opportunities">Browse opportunities</a><button class="btn" data-signout="1">Sign out</button></div>
+ <p class="mute" style="margin-top:18px">You can <button class="linkbtn" type="button" data-mydata="1">see your data or delete your account</button> at any time.</p></div></div>`}
+function vLinkProblem(){
+ if(C.me||C.pending)return `<div class="welcome"><div class="wbox card"><h2 style="font-size:1.6rem">That link has already been used or has expired</h2><p style="margin-top:8px">You're signed in, so you don't need it.</p><a class="btn pri" href="${C.me?"#home":"#profile"}" style="margin-top:18px">Continue</a></div></div>`;
+ return `<div class="welcome"><form class="wbox card" id="lpf" novalidate><span class="kick">Email link</span><h2 style="font-size:1.6rem;margin-top:8px">That link has expired or was already used</h2><p style="margin-top:8px">Links in our emails work once, and only for a short time. If you've already confirmed your email, you can <a href="#signin">sign in</a>. If not, we'll send you a new link.</p>
+  <div class="fld"><label for="lp-e">Your email</label><input id="lp-e" type="email" autocomplete="email"></div>
+  <p class="err" id="lp-err" role="alert"></p><p class="mute" id="mail-msg" role="status"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn pri" type="submit" value="confirm">Send a new confirmation link</button><button class="btn" type="submit" value="reset">Send a password reset link</button></div></form></div>`;
+}
+const mailMsg=t=>{const m=$("mail-msg");m?m.textContent=t:toast(t)};
+async function sendAgain(b,kind,email){b.disabled=true;const r=await (kind==="reset"?B.resetPassword(email):B.resend(email)).catch(e=>({error:friendly(e)}));b.disabled=false;
+ mailMsg(r.error||(kind==="reset"?"Check your email for a link to choose a new password.":"If this email is waiting to be confirmed, a new link is on its way. Check your spam folder too."))}
 function vSignin(){
  if(C.authView==="newpass")return `<div class="welcome"><form class="wbox card" id="npf"><h2 style="font-size:1.6rem">Choose a new password</h2><div class="fld"><label for="np">New password</label><input id="np" type="password" autocomplete="new-password" minlength="8"></div><p class="err" id="np-err" role="alert"></p><button class="btn pri" type="submit" style="margin-top:12px">Save password</button></form></div>`;
  if(C.me)return vHome();
  return `<div class="welcome"><form class="wbox card" id="sif" novalidate><span class="kick">Welcome back</span><h2 style="font-size:1.6rem;margin-top:6px">Sign in</h2>
   <div class="fld"><label for="si-e">Email</label><input id="si-e" type="email" autocomplete="email"></div>
   <div class="fld"><label for="si-p">Password</label><input id="si-p" type="password" autocomplete="current-password"></div>
-  <p class="err" id="si-err" role="alert"></p>
+  <p class="err" id="si-err" role="alert"></p><p id="si-re" hidden><button type="button" class="linkbtn" id="si-resend">Send me a new confirmation link</button></p><p class="mute" id="mail-msg" role="status"></p>
   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap"><button type="button" class="linkbtn" id="forgot">Forgot your password?</button><button class="btn pri" type="submit">Sign in</button></div>
   <p class="mute" style="margin-top:16px">New here? <a href="#join">Join the network</a></p></form></div>`;
 }
+
+/* People who have joined but aren't approved yet shouldn't be asked to join again. */
+const waitText=()=>C.pending.status==="declined"?"Your account wasn't approved, so this part of the network isn't open to you.":"Your account is waiting for approval. This opens as soon as the team approves you, usually within a day or two.";
+const waitBtn=(c="")=>`<a class="btn ${c}" href="#profile">See my account</a>`;
 
 /* ============ shared pieces ============ */
 function talkCard(t){
@@ -1337,7 +1360,7 @@ function h_mapPanel(){
   <div class="h-pop-top">${shape?`<span class="h-pop-isl">${islandSVG(shape,"",true)}</span>`:""}<div><p class="h-pop-k">${esc(i.region)}</p><h3 id="hpop-h">${esc(i.name)}</h3><p class="h-pop-m">${esc(i.country)}</p></div>
   <button class="h-x" data-hsel="" aria-label="Close">×</button></div>
   <p class="h-pop-m" style="margin-top:10px">Young leaders from ${esc(i.name)} are part of the network.</p>
-  <a class="h-pop-go" href="#join">Join them<span aria-hidden="true">→</span></a></div>`}
+  ${C.pending?"":`<a class="h-pop-go" href="#join">Join them<span aria-hidden="true">→</span></a>`}</div>`}
  const shape=libFor(i.name),hidden=i.members-i.people.length;
  return `<div class="h-pop" id="hpop" role="dialog" aria-labelledby="hpop-h">
   <div class="h-pop-top">${shape?`<span class="h-pop-isl">${islandSVG(shape,"",true)}</span>`:""}<div><p class="h-pop-k">${esc(i.country||"Island")}</p><h3 id="hpop-h">${esc(i.name)}</h3><p class="h-pop-m">${i.members} member${i.members===1?"":"s"} · on the map since ${esc(new Date(i.first_joined).toLocaleDateString("en-IE",{month:"short",year:"numeric"}))}</p></div>
@@ -1546,7 +1569,7 @@ async function homeSubmit(f){
 /* ============ views ============ */
 function vLanding(){
  const teasers=C.talks.slice(0,3),soon=soonOpps().slice(0,3);
- return `${h_vPublicHero(`<a class="btn h-pri sm" href="#join">Join, it's free</a><a class="btn h-sec sm" href="#signin">Sign in</a><button class="linkbtn h-look" id="guest">Look around first</button>`)}
+ return `${h_vPublicHero(C.pending?`<p style="flex-basis:100%;margin:0"><b>${C.pending.status==="declined"?"Your account wasn't approved.":`Thanks for joining, ${esc((C.pending.name||"").split(" ")[0])}. Your account is waiting for approval.`}</b></p><a class="btn h-pri sm" href="#profile">See my account</a><a class="btn h-sec sm" href="#opportunities">Browse opportunities</a>`:`<a class="btn h-pri sm" href="#join">Join, it's free</a><a class="btn h-sec sm" href="#signin">Sign in</a><button class="linkbtn h-look" id="guest">Look around first</button>`)}
  ${demoBanner()?`<div style="margin-top:16px">${demoBanner()}</div>`:""}
  <div class="vals"><div class="card val"><div class="ic">${IC.talk}</div><h3>Learn from talks and courses</h3><p class="mute">Recorded talks from people working on island issues, and 10-minute courses on the UN, the EU and island finance.</p></div>
   <div class="card val"><div class="ic">${IC.star}</div><h3>Find opportunities</h3><p class="mute">Grants, exchanges, fellowships and delegations for young islanders, sorted by deadline, with calendar reminders.</p></div>
@@ -1597,7 +1620,7 @@ function vLearn(sub){
   <div class="sec-h"><h2>Your badges</h2></div><div class="badges">${[...MODULES.map(m=>[m.t,modPct(m)===100]),...C.talks.filter(t=>!C.teasers).map(t=>[t.title.replace(/^Sample talk: /,""),watched(t)])].map(b=>`<span class="badge${b[1]?"":" off"}"><i>${b[1]?"★":"·"}</i>${esc(b[0])}</span>`).join("")}</div>${C.me?"":`<p class="mute" style="margin-top:12px"><a href="#join">Join</a> to keep your progress and badges.</p>`}`;
  const topics=["All",...new Set(C.talks.map(t=>t.topic))];
  const list=C.talks.filter(t=>TF==="All"||t.topic===TF);
- return head+`${locked()?`<div class="banner"><span>${IC.lock.replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px"')} <b>Talks are for members.</b> Join free to watch, discuss and earn badges.</span><a class="btn sun sm" href="#join">Join the network</a></div>`:""}
+ return head+`${locked()?`<div class="banner"><span>${IC.lock.replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px"')} <b>Talks are for members.</b> ${C.pending?waitText():"Join free to watch, discuss and earn badges."}</span>${C.pending?waitBtn("sm"):`<a class="btn sun sm" href="#join">Join the network</a>`}</div>`:""}
  ${topics.length>2?`<div class="chips" style="margin-bottom:18px">${topics.map(t=>`<button class="chip" data-topic="${esc(t)}" aria-pressed="${TF===t}">${esc(t)}</button>`).join("")}</div>`:""}
  <div class="talks">${list.map(talkCard).join("")||`<p class="empty">No talks yet.</p>`}</div>
  ${isTeam()?`<div class="card" style="margin-top:22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>Add a talk</b><p class="mute">Paste a YouTube, Vimeo or video file link. Members discuss each talk underneath it.</p></div><button class="btn sun" data-talkedit="new">${IC.plus} Add a talk</button></div>`:""}
@@ -1611,7 +1634,7 @@ function embed(url){
  return `<div class="soon">${thumbSVG({id:"x",topic:"Talk",speaker:"",title:""},1)}<div><b>Watch on the speaker's page</b><a class="btn sun" href="${esc(u)}" target="_blank" rel="noopener">${IC.ext} Open the video</a></div></div>`}
 function vTalk(id){
  const t=C.talks.find(x=>String(x.id)===String(id));if(!t)return vNotFound();
- if(locked())return `<a href="#learn" class="mute" style="text-decoration:none">← All talks</a><div class="tpage" style="margin-top:12px"><div><div class="player"><div class="soon">${thumbSVG(t,1)}<div>${IC.lock.replace('<svg','<svg style="width:34px;height:34px"')}<b>Members only</b><span>Join the Island Youth Network free to watch this talk.</span><a class="btn sun" href="#join">Join the network</a></div></div></div><h1>${esc(t.title)}</h1><div class="speaker">${av(t.speaker)}<div><b>${esc(t.speaker)}</b><p class="mute">${esc(t.speaker_role||"")}</p></div></div></div></div>`;
+ if(locked())return `<a href="#learn" class="mute" style="text-decoration:none">← All talks</a><div class="tpage" style="margin-top:12px"><div><div class="player"><div class="soon">${thumbSVG(t,1)}<div>${IC.lock.replace('<svg','<svg style="width:34px;height:34px"')}<b>Members only</b><span>${C.pending?waitText():"Join the Island Youth Network free to watch this talk."}</span>${C.pending?waitBtn():`<a class="btn sun" href="#join">Join the network</a>`}</div></div></div><h1>${esc(t.title)}</h1><div class="speaker">${av(t.speaker)}<div><b>${esc(t.speaker)}</b><p class="mute">${esc(t.speaker_role||"")}</p></div></div></div></div>`;
  const w=watched(t),ch="talk-"+t.id;
  return `<a href="#learn" class="mute" style="text-decoration:none">← All talks</a>
  <div class="tpage" style="margin-top:12px"><div>
@@ -1667,13 +1690,14 @@ function msgList(cid,empty){
   <div class="mtools">${rxBar(m)}${C.me&&!m.author_team&&!m.mine&&!flagged.has(String(m.id))?`<button class="rep" data-report="${esc(m.id)}">Report</button>`:""}${flagged.has(String(m.id))?'<span class="mute" style="font-size:.78rem">Reported to the team</span>':""}</div></div></div>`).join(""):`<p class="mute">${esc(empty||"No messages yet. Start the conversation.")}</p>`;
 }
 function composer(ch,ph,teamOnly){
+ if(C.pending)return `<div class="lockmsg">${waitText()}</div>`;
  if(!C.me)return `<div class="lockmsg"><a href="#join">Join the network</a> or <a href="#signin">sign in</a> to take part.</div>`;
  
  if(teamOnly&&!isTeam())return `<div class="lockmsg">Only the Island Youth Network team posts here. Reply in <a href="#community-general"># General</a>.</div>`;
  return `<form class="compose" id="compose" data-room="${esc(ch)}"><label class="sr" for="ctext">${esc(ph)}</label><textarea id="ctext" rows="1" placeholder="${esc(ph)}" maxlength="1000"></textarea><button class="btn pri" type="submit">Send</button>${isTeam()?`<label class="asteam"><input type="checkbox" id="c-asteam"${ch==="announcements"?" checked":""}> Post as the Island Youth Network team <span class="mute">(untick to post as ${esc(C.me.name.split(" ")[0])})</span></label>`:""}</form>`}
 function vCommunity(c){
  const head=sub=>`${demoBanner()}<div class="ph"><div><span class="kick">Community</span><h1 style="margin-top:6px">Talk to the network</h1><p>Young islanders from around the world, in channels moderated by the Island Youth Network team. <a href="#" data-guide="1">Community guidelines</a></p></div><div class="seg" role="group" aria-label="Community view"><a href="#community-${esc(curChan)}" aria-current="${sub==="channels"?"page":"false"}">Channels</a><a href="#community-members" aria-current="${sub==="members"?"page":"false"}">Members</a></div></div>`;
- if(!C.me&&LIVE)return head("channels")+`<div class="card" style="text-align:center;padding:40px 20px">${IC.lock.replace('<svg','<svg style="width:36px;height:36px;color:var(--teal)"')}<h2 style="margin-top:10px">Members only</h2><p class="mute" style="margin-top:6px">Join the network free to read and take part in the conversation.</p><div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap"><a class="btn sun" href="#join">Join the network</a><a class="btn" href="#signin">Sign in</a></div></div>`;
+ if(!C.me&&LIVE)return head("channels")+`<div class="card" style="text-align:center;padding:40px 20px">${IC.lock.replace('<svg','<svg style="width:36px;height:36px;color:var(--teal)"')}<h2 style="margin-top:10px">Members only</h2><p class="mute" style="margin-top:6px">${C.pending?waitText():"Join the network free to read and take part in the conversation."}</p><div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap">${C.pending?waitBtn("pri"):`<a class="btn sun" href="#join">Join the network</a><a class="btn" href="#signin">Sign in</a>`}</div></div>`;
  if(c==="members"){commTab="members";
   let ms=C.members.filter(m=>(MF.region==="All"||m.region===MF.region)&&(!MF.q||[m.name,m.island,m.region,m.bio,(m.interests||[]).join(" ")].join(" ").toLowerCase().includes(MF.q.toLowerCase())));
   return head("members")+`<div class="frow" style="margin-bottom:16px"><label class="sr" for="mq">Search members</label><input type="search" id="mq" placeholder="Search by name, island or interest" value="${esc(MF.q)}" style="flex:1 1 240px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:46px"><label class="sr" for="mreg">Region</label><select id="mreg" style="padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:46px"><option value="All">All regions</option>${REGIONS.map(r=>`<option${MF.region===r?" selected":""}>${r}</option>`).join("")}</select></div>
@@ -1690,9 +1714,9 @@ function vCommunity(c){
 }
 function vEvents(){
  const up=upcoming(),past=C.events.filter(e=>!e.sample&&e.starts_on&&new Date(e.starts_on+"T12:00:00")<TODAY).sort((a,b)=>a.starts_on<b.starts_on?1:-1);
- const row=(e,p)=>{const d=e.starts_on?new Date(e.starts_on+"T12:00:00"):null,r=C.rsvps.has(e.id),n=C.counts[e.id]||0;
-  return `<div class="card ev${p?" past":""}"><div class="d"><b>${d?d.getDate():"—"}</b><small>${d?d.toLocaleDateString("en-IE",{month:"short",year:"numeric"}):"TBC"}</small></div><div><h3>${esc(e.title)} ${e.sample?'<span class="tag sample">Sample</span>':""}</h3><p class="mute">${d?esc(fmtD(e.starts_on)):"Date to be announced"} · ${esc(e.place)}${!p&&n?` · ${n} going`:""}</p><p style="margin-top:8px;color:var(--ink2)">${esc(e.description)}</p>
-   <div class="acts">${!p&&C.me&&!e.sample?`<button class="btn sm ${r?"":"sun"}" data-rsvp="${esc(e.id)}">${r?"You're going ✓":"I'm going"}</button>`:""}${!p&&d?`${calMenu("eics",e.id,e.title,e.starts_on,e.description||"",safeUrl(e.url),e.place||"","Add to calendar")}`:""}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${IC.ext} Read more</a>`:""}</div></div></div>`};
+ const row=(e,p)=>{const d=e.starts_at?new Date(e.starts_at):e.starts_on?new Date(e.starts_on+"T12:00:00"):null,r=C.rsvps.has(e.id),n=C.counts[e.id]||0;
+  return `<div class="card ev${p?" past":""}"><div class="d"><b>${d?d.getDate():"—"}</b><small>${d?d.toLocaleDateString("en-IE",{month:"short",year:"numeric"}):"TBC"}</small></div><div><h3>${esc(e.title)} ${e.sample?'<span class="tag sample">Sample</span>':""}</h3><p class="mute">${e.starts_at?esc(h_evWhen(e)):d?esc(fmtD(e.starts_on)):"Date to be announced"} · ${esc(e.place)}${!p&&n?` · ${n} going`:""}</p><p style="margin-top:8px;color:var(--ink2)">${esc(e.description)}</p>
+   <div class="acts">${!p&&C.me&&!e.sample?`<button class="btn sm ${r?"":"sun"}" data-rsvp="${esc(e.id)}">${r?"You're going ✓":"I'm going"}</button>`:""}${!p&&d?`${calMenu("eics",e.id,e.title,e.starts_on,e.description||"",safeUrl(e.url),e.place||"","Add to calendar",e.starts_at)}`:""}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${IC.ext} Read more</a>`:""}</div></div></div>`};
  return `<div class="ph"><div><span class="kick">Events</span><h1 style="margin-top:6px">What's coming up</h1><p>UN meetings, network calls and live talks. Calls for delegations are posted here and in Announcements.</p></div></div>
  <div class="evs">${up.map(e=>row(e,0)).join("")||`<p class="empty">Nothing scheduled yet.</p>`}</div>
  <div class="sec-h"><h2>Where the network has been</h2></div><div class="evs">${past.map(e=>row(e,1)).join("")}</div>`;
@@ -1771,21 +1795,23 @@ function talkModal(id){const t=id==="new"?{}:C.talks.find(x=>String(x.id)===Stri
 function reportModal(m){openModal(`<h2 id="mt">Report this message</h2><p class="mute">Only the Island Youth Network team sees reports. The person you report won't be told who reported them.</p><blockquote style="margin:12px 0;padding:10px 12px;background:var(--tint);border-radius:10px">${esc(m.body)}</blockquote><form id="rpf" data-id="${esc(m.id)}"><div class="fld"><label for="rp-r">What's the problem? (optional)</label><textarea id="rp-r" rows="2" maxlength="500"></textarea></div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn sun" type="submit">Send report</button><button class="btn" type="button" id="mclose">Cancel</button></div></form>`)}
 
 /* ============ calendar and sharing ============ */
-function icsFile(title,date,desc,url,alarm){
+// Events with a start time go in as one hour; everything else is an all-day entry.
+const calUtc=(t,h=0)=>new Date(Date.parse(t)+h*36e5).toISOString().replace(/[-:]|\.\d+/g,"");
+function icsFile(title,date,desc,url,alarm,at){
  const d=date.replace(/-/g,""),e=s=>String(s||"").replace(/\\/g,"\\\\").replace(/[,;]/g,m=>"\\"+m).replace(/\n/g,"\\n");
  const stamp=new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z";
- const t=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Oilean//Island Youth Network//EN","BEGIN:VEVENT","UID:"+d+"-"+Math.random().toString(36).slice(2)+"@oilean.ie","DTSTAMP:"+stamp,"DTSTART;VALUE=DATE:"+d,"SUMMARY:"+e(title),"DESCRIPTION:"+e(desc+(url?"\n"+url:"")),url?"URL:"+url:"",
+ const t=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Oilean//Island Youth Network//EN","BEGIN:VEVENT","UID:"+d+"-"+Math.random().toString(36).slice(2)+"@oilean.ie","DTSTAMP:"+stamp,...(at?["DTSTART:"+calUtc(at),"DTEND:"+calUtc(at,1)]:["DTSTART;VALUE=DATE:"+d]),"SUMMARY:"+e(title),"DESCRIPTION:"+e(desc+(url?"\n"+url:"")),url?"URL:"+url:"",
   ...(alarm?["BEGIN:VALARM","TRIGGER:-P7D","ACTION:DISPLAY","DESCRIPTION:"+e("One week to go: "+title),"END:VALARM"]:[]),"END:VEVENT","END:VCALENDAR"].filter(Boolean).join("\r\n");
  const name=title.replace(/[^\w\s-]/g,"").slice(0,50).trim()+".ics";
  if(window.claude&&window.claude.use){window.claude.use("downloads").then(dl=>dl?dl.save({filename:name,data:t}):null).then(r=>{if(r===null)toast("Downloads aren't available in this preview.")}).catch(()=>toast("The calendar file wasn't saved."));return}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/calendar"}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
 // "Add to calendar" menu: Google and Outlook open their own add-event pages; Apple gets a calendar file.
-function calMenu(kind,id,title,date,desc,url,place,label){
+function calMenu(kind,id,title,date,desc,url,place,label,at){
  const d=String(date).slice(0,10),nx=new Date(Date.parse(d)+864e5).toISOString().slice(0,10),D=x=>x.replace(/-/g,""),q=encodeURIComponent;
  const body=desc+(url?`\n\n${url}`:"");
- const g=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${q(title)}&dates=${D(d)}/${D(nx)}&details=${q(body)}${place?`&location=${q(place)}`:""}`;
- const ms=host=>`https://${host}/calendar/0/action/compose?subject=${q(title)}&startdt=${d}&enddt=${nx}&allday=true&body=${q(body)}${place?`&location=${q(place)}`:""}`;
+ const g=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${q(title)}&dates=${at?`${calUtc(at)}/${calUtc(at,1)}`:`${D(d)}/${D(nx)}`}&details=${q(body)}${place?`&location=${q(place)}`:""}`;
+ const ms=host=>`https://${host}/calendar/0/action/compose?subject=${q(title)}${at?`&startdt=${q(new Date(at).toISOString())}&enddt=${q(new Date(Date.parse(at)+36e5).toISOString())}`:`&startdt=${d}&enddt=${nx}&allday=true`}&body=${q(body)}${place?`&location=${q(place)}`:""}`;
  return `<details class="calmenu"><summary class="btn sm">${IC.events} ${label}</summary><div class="calpop" role="menu">
   <a role="menuitem" href="${esc(g)}" target="_blank" rel="noopener"><span class="cal-ic g">G</span>Google Calendar</a>
   <button role="menuitem" type="button" data-${kind}="${esc(id)}"><span class="cal-ic a"></span>Apple Calendar</button>
@@ -1879,7 +1905,7 @@ function vPlay(){
   side+=`<div class="card"><h3 style="font-size:1.08rem">Your stats</h3><div class="gz-stats"><div><b>${st.played}</b><span>played</span></div><div><b>${st.win}%</b><span>won</span></div><div><b>${st.cur}</b><span>current streak</span></div><div><b>${st.best}</b><span>best streak</span></div></div>
   <div class="gz-dist">${st.dist.map((n,i)=>`<div><span>${i+1}</span><i style="width:${Math.max(6,100*n/mx)}%">${n}</i></div>`).join("")}</div></div>`;
   side+=`<div class="card" style="margin-top:16px"><h3 style="font-size:1.08rem">Leaderboard</h3><p class="mute" style="font-size:.86rem">Current streaks. Only members who appear in the members list are shown, by first name and island.</p>${GZ.board.length?`<ol class="gz-board">${GZ.board.map(r=>`<li${r.me?' class="me"':""}><span>${esc(r.name)}<small>${esc(r.island)}</small></span><b>${r.streak} 🔥</b></li>`).join("")}</ol>`:`<p class="empty">No one yet. Be the first!</p>`}${C.me.in_directory?"":`<p class="mute" style="font-size:.84rem">To appear here, <a href="#profile">join the members list</a>.</p>`}</div>`}
- else side=`<div class="card"><h3 style="font-size:1.08rem">Keep your streak</h3><p class="mute">Members get stats, streaks and a place on the leaderboard. It's free.</p><a class="btn sun" href="#join" style="margin-top:10px">Join the network</a></div>`;
+ else side=`<div class="card"><h3 style="font-size:1.08rem">Keep your streak</h3><p class="mute">Members get stats, streaks and a place on the leaderboard. ${C.pending?"":"It's free."}</p>${C.pending?"":`<a class="btn sun" href="#join" style="margin-top:10px">Join the network</a>`}</div>`;
  return head+demoBanner()+`<div class="gz"><div><div class="card"><div class="gz-top"><span class="tag">#${s.number}</span><span class="mute">${esc(fmtD(s.day))}</span></div><ol class="gz-clues">${clues}</ol></div>
   <details class="gz-how"><summary>How the numbers work</summary><p>Distances are measured in a straight line over the Earth's surface, from the centre of your guess to the centre of today's island. The arrow points the way you'd set off from your guess. The percentage shows how close you are: 0% is the far side of the world (about 20,000 km away) and 100% is the island itself. Because the Earth is so big, anything within about 2,000 km scores 90% or more.</p></details>
   <ol class="gz-guesses">${s.guesses.map(gzRow).join("")}${Array.from({length:Math.max(0,6-s.guesses.length)},()=>`<li class="gz-g empty"></li>`).join("")}</ol>${form}${result}</div><aside>${side}</aside></div>`;
@@ -2024,7 +2050,7 @@ async function dgOpenFile(path,name){
  if(w){w.opener=null;w.location=data.signedUrl}else location.href=data.signedUrl;
 }
 /* called before an account is deleted, so a delegate's own files go too */
-async function dgForgetMe(){const {data}=await sb.from("delegation_uploads").select("file_path").eq("user_id",C.me.id);await dgRemoveFiles((data||[]).map(x=>x.file_path)).catch(()=>{})}
+async function dgForgetMe(){const {data}=await sb.from("delegation_uploads").select("file_path").eq("user_id",(C.me||C.pending).id);await dgRemoveFiles((data||[]).map(x=>x.file_path)).catch(()=>{})}
 
 /* ---------- one form builder for every pop-up ---------- */
 function dgForm(title,fields,save,o={}){
@@ -2351,6 +2377,7 @@ function route(){
  else if(C.pending&&(b==="join"||b==="signin"||b==="profile")){html=vPending();cur=""}
  else if(b==="join"){html=vJoin();cur=""}
  else if(b==="signin"){html=vSignin();cur=""}
+ else if(b==="linkproblem"){html=vLinkProblem();cur=""}
  else if(b==="home")html=vHome();
  else if(b==="learn")html=a&&a!=="courses"?vModule(a):vLearn(a);
  else if(b==="talk"){html=vTalk(a);cur="learn"}
@@ -2383,7 +2410,10 @@ document.addEventListener("click",async e=>{
  if(g("rmphoto")){act(()=>B.removePhoto(),"Photo removed");return}
  if(g("gzretry")){gzLoad(true);return}
  if(e.target.closest("#searchbtn")){const s=$("searchwrap");s.classList.add("open");$("gq").focus();return}
- if(e.target.id==="forgot"){const em=$("si-e").value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){$("si-err").textContent="Type your email above first, then press this link.";return}const r=await B.resetPassword(em);$("si-err").textContent=r.error||"Check your email for a link to reset your password.";return}
+ if(e.target.id==="forgot"){const em=$("si-e").value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){$("si-err").textContent="Type your email above first, then press this link.";return}const r=await B.resetPassword(em);$("si-err").textContent=r.error||"";$("mail-msg").textContent=r.error?"":"Check your email for a link to reset your password.";return}
+ if(e.target.id==="si-resend"){$("si-err").textContent="";const em=$("si-e").value.trim();if(!okEmail(em)){$("si-err").textContent="Type your email above first, then press this link.";return}sendAgain(e.target,"confirm",em);return}
+ if(el=g("resend")){sendAgain(el,"confirm",el.dataset.resend);return}
+ if(el=g("resetpw")){sendAgain(el,"reset",el.dataset.resetpw);return}
  if(el=g("su")){su.step=+el.dataset.su;$("main").innerHTML=vJoin();return}
  if(el=g("int")){const i=el.dataset.int;su.d.interests=su.d.interests||[];su.d.interests=su.d.interests.includes(i)?su.d.interests.filter(x=>x!==i):[...su.d.interests,i];el.setAttribute("aria-pressed",su.d.interests.includes(i));return}
  if(el=g("pint")){el.setAttribute("aria-pressed",el.getAttribute("aria-pressed")!=="true");return}
@@ -2393,7 +2423,7 @@ document.addEventListener("click",async e=>{
  if(el=g("show")){OF.show=el.dataset.show;rerender();return}
  if(el=g("save")){const id=el.dataset.save,on=!C.saved.has(id);act(()=>B.save(id,on),on?"Saved. Find it under Saved.":"Removed from saved");return}
  if(el=g("ics")){const o=C.opps.find(x=>String(x.id)===el.dataset.ics);if(o){icsFile("Deadline: "+o.title,o.deadline,`${o.org}. ${o.deadline_note||""}`,o.url,true);toast("Calendar file ready. Open it to add the deadline, with a reminder a week before.")}return}
- if(el=g("eics")){const ev=C.events.find(x=>String(x.id)===el.dataset.eics);if(ev)icsFile(ev.title,ev.starts_on,`${ev.place}. ${ev.description}`,ev.url||"",false);return}
+ if(el=g("eics")){const ev=C.events.find(x=>String(x.id)===el.dataset.eics);if(ev)icsFile(ev.title,ev.starts_on,`${ev.place}. ${ev.description}`,ev.url||"",false,ev.starts_at);return}
  if(el=g("share")){const o=C.opps.find(x=>String(x.id)===el.dataset.share);if(o)shareOpp(o);return}
  if(el=g("copy")){try{await navigator.clipboard.writeText(el.dataset.copy);toast("Link copied")}catch(x){toast(el.dataset.copy)}return}
  if(el=g("pub")){act(()=>B.setOppStatus(el.dataset.pub,"published"),"Published");return}
@@ -2416,7 +2446,7 @@ document.addEventListener("click",async e=>{
  if(el=g("guide")){e.preventDefault();guideModal();return}
  if(el=g("review")){const [uid2,st]=el.dataset.review.split("|");if(st==="declined"&&!el.dataset.sure){el.dataset.sure=1;el.textContent="Tap again to decline";return}act(()=>B.review(uid2,st),st==="approved"?"Approved. They have full access now.":"Declined.");return}
  if(el=g("mod")){const [rid,action]=el.dataset.mod.split("|");const r=C.reports.find(x=>String(x.id)===rid);if(r)act(()=>B.moderate(r,action),action==="removed"?"Message removed":"Report closed");return}
- if(el=g("mydata")){openModal(`<h2 id="mt">Your data</h2><p class="mute">Everything the app stores about you.</p><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--tint);padding:12px;border-radius:12px;max-height:45vh;overflow:auto">${esc(JSON.stringify({profile:C.me,progress:C.prog,saved_opportunities:[...C.saved],events:[...C.rsvps],delegation_applications:Object.values(DG.apps),delegations:[...DG.mine]},null,2))}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="mclose">Close</button><button class="btn" data-delete="1">Delete my account</button></div>`);return}
+ if(el=g("mydata")){openModal(`<h2 id="mt">Your data</h2><p class="mute">Everything the app stores about you.</p><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--tint);padding:12px;border-radius:12px;max-height:45vh;overflow:auto">${esc(JSON.stringify({profile:C.me||C.pending,progress:C.prog,saved_opportunities:[...C.saved],events:[...C.rsvps],delegation_applications:Object.values(DG.apps),delegations:[...DG.mine]},null,2))}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="mclose">Close</button><button class="btn" data-delete="1">Delete my account</button></div>`);return}
  if(el=g("delete")){if(el.dataset.delete==="1"){el.dataset.delete="2";el.textContent="Press again to delete everything";el.classList.add("sun");return}closeModal();act(async()=>{await B.deleteAccount();guest=false;store.set("iyn-guest",false);location.hash="#home"},"Your account and data have been deleted.");return}
  if(el=g("signout")){act(async()=>{await B.signOut();location.hash="#home"},"Signed out");return}
  if(pickFor&&!e.target.closest(".picker")){pickFor=null;const box=$("msgs");if(box)box.innerHTML=msgList(box.dataset.room)}
@@ -2465,10 +2495,12 @@ document.addEventListener("submit",async e=>{
   if(!d.ok)return err("Please agree to the community guidelines to join.");
   $("su-go").disabled=true;const r=await B.signUp({...d,interests:d.interests||[]});$("su-go").disabled=false;
   if(r.error)return err(r.error);
+  if(r.exists){su.done="exists";$("main").innerHTML=vJoin();return}
   if(r.confirm){su.done="confirm";$("main").innerHTML=vJoin();return}
   if(C.pending){su={step:1,d:{}};location.hash="#profile";route();return}
   const first=C.me.name.split(" ")[0];su={step:1,d:{}};location.hash="#home";route();toast(`Welcome to the network, ${first}!`);return}
- if(f.id==="sif"){const r=await B.signIn($("si-e").value.trim(),$("si-p").value);if(r.error){$("si-err").textContent=r.error;return}if(C.pending){location.hash="#profile";route();return}location.hash="#home";route();toast("Welcome back");return}
+ if(f.id==="sif"){const r=await B.signIn($("si-e").value.trim(),$("si-p").value);if(r.error){$("si-err").textContent=r.error;$("si-re").hidden=!/confirm your email/i.test(r.error);$("mail-msg").textContent="";return}if(C.pending){location.hash="#profile";route();return}location.hash="#home";route();toast("Welcome back");return}
+ if(f.id==="lpf"){const em=$("lp-e").value.trim();$("mail-msg").textContent="";if(!okEmail(em)){$("lp-err").textContent="Please type the email you signed up with.";return}$("lp-err").textContent="";const b=e.submitter||f.querySelector("[type=submit]");sendAgain(b,b.value,em);return}
  if(f.id==="npf"){const pw=$("np").value;if(pw.length<8){$("np-err").textContent="Please use at least 8 characters.";return}const r=await B.updatePassword(pw);if(r.error){$("np-err").textContent=r.error;return}C.authView=null;location.hash="#home";route();toast("Password changed");return}
  if(f.id==="compose"){const t=$("ctext").value.trim(),ch=f.dataset.room;if(!t)return;
   if(/(\+?\d[\d\s()-]{7,}\d)|(\S+@\S+\.\S+)/.test(t)&&!f.dataset.warned){f.dataset.warned=1;toast("It looks like your message has a phone number or email. Please keep personal details out of public channels. Press Send again to post anyway.");return}
