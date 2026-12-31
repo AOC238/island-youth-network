@@ -2236,3 +2236,23 @@ create policy "add delegation files" on storage.objects for insert to authentica
   with check (bucket_id = 'delegations' and ((select public.is_team()) or public.dg_own_file(name)));
 create policy "delete delegation files" on storage.objects for delete to authenticated
   using (bucket_id = 'delegations' and ((select public.is_team()) or (split_part(name, '/', 2) = 'people' and split_part(name, '/', 3) = (select auth.uid())::text)));
+
+
+-- ---------- calendar: last day of longer events, and one members-only joining link for all network meetings ----------
+alter table public.events add column if not exists ends_on date;
+alter table public.events drop constraint if exists events_ends_after_start;
+alter table public.events add constraint events_ends_after_start check (ends_on is null or ends_on >= starts_on);
+create table if not exists public.meeting_link (
+  one boolean primary key default true check (one),
+  url text check (url is null or url ~ '^https://'),
+  updated_at timestamptz not null default now()
+);
+alter table public.meeting_link enable row level security;
+revoke all on public.meeting_link from public, anon, authenticated;
+grant select, insert, update on public.meeting_link to authenticated;
+drop policy if exists "members read meeting link" on public.meeting_link;
+drop policy if exists "team adds meeting link" on public.meeting_link;
+drop policy if exists "team edits meeting link" on public.meeting_link;
+create policy "members read meeting link" on public.meeting_link for select to authenticated using ((select public.is_member()));
+create policy "team adds meeting link" on public.meeting_link for insert to authenticated with check ((select public.is_team()));
+create policy "team edits meeting link" on public.meeting_link for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));

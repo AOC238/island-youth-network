@@ -101,8 +101,9 @@ const S={
   help:"For members-only talks, host the video on Vimeo with privacy limited to your site's address. Unlisted YouTube links work too, but anyone with the link can watch.",
   fields:[{k:"title",l:"Title",req:1},{k:"speaker",l:"Speaker",req:1},{k:"speaker_role",l:"Speaker's role or organisation"},{k:"topic",l:"Topic",def:"General",help:"e.g. UN processes, Funding, Ocean"},{k:"video_url",l:"Video link",t:"url",help:"YouTube, Vimeo or a link to an .mp4 file"},{k:"duration_min",l:"Length in minutes",t:"number"},{k:"recorded_on",l:"Recorded on",t:"date"},{k:"summary",l:"Summary",t:"textarea"},{k:"key_points",l:"Key points",t:"lines",help:"One per line"},{k:"resources",l:"Resources",t:"links",help:"Slides, reading or links. Upload a PDF or add a link."},{k:"published",l:"Show to members",t:"bool",def:true},{k:"sample",l:"Mark as sample",t:"bool",def:false}]},
  events:{label:"Events",one:"event",table:"events",order:["starts_on",false],
-  line:r=>[r.title,[fmtD(r.starts_on),r.place].filter(Boolean).join(" · "),new Date(r.starts_on)<new Date(new Date().toDateString())?'<span class="tag">Past</span>':'<span class="tag ok">Upcoming</span>'],
-  fields:[{k:"title",l:"Title",req:1},{k:"starts_on",l:"Date",t:"date",req:1},{k:"starts_at",l:"Start time, Irish time (optional)",t:"irishtime",help:"Members see it in their own time zone"},{k:"place",l:"Where",def:"Online"},{k:"url",l:"Link (optional)",t:"url",help:"Registration page, Zoom link page or more information"},{k:"description",l:"Description",t:"textarea"}]},
+  sort:(a,b)=>{const t=new Date().toLocaleDateString("en-CA"),p=r=>(r.ends_on||r.starts_on)<t;return p(a)-p(b)||(p(a)?-1:1)*(a.starts_on<b.starts_on?-1:a.starts_on>b.starts_on?1:0)},
+  line:r=>[r.title,[fmtD(r.starts_on),r.place].filter(Boolean).join(" · "),new Date(r.ends_on||r.starts_on)<new Date(new Date().toDateString())?'<span class="tag">Past</span>':'<span class="tag ok">Upcoming</span>'],
+  fields:[{k:"title",l:"Title",req:1},{k:"starts_on",l:"Date",t:"date",req:1},{k:"ends_on",l:"Last day, if it runs over several days (optional)",t:"date"},{k:"starts_at",l:"Start time, Irish time (optional)",t:"irishtime",help:"Only for network meetings and calls. Members see it in their own time zone. Leave empty for island dates."},{k:"place",l:"Where",def:"Online"},{k:"url",l:"Link (optional)",t:"url",help:"Everyone can see this link, including visitors. For network meetings leave it empty: they use the joining link at the top of the Events tab, which only members see."},{k:"description",l:"Description",t:"textarea"}]},
  opportunities:{label:"Opportunities",one:"opportunity",table:"opportunities",order:["created_at",false],
   line:r=>[r.title,[r.org,r.deadline?"Deadline "+fmtD(r.deadline):r.deadline_note].filter(Boolean).join(" · "),(r.iyn?'<span class="tag ok">Island Youth Network · Virtual</span> ':'')+(r.public_preview?'<span class="tag">Visitors can see</span> ':'')+(r.status==="pending"?'<span class="tag warn">Suggested by a member</span>':r.status==="rejected"?'<span class="tag">Not published</span>':(r.deadline&&new Date(r.deadline)<new Date(new Date().toDateString())?'<span class="tag">Closed</span>':'<span class="tag ok">Live</span>'))],
   sort:(a,b)=>(a.status==="pending"?0:1)-(b.status==="pending"?0:1)||(b.iyn?1:0)-(a.iyn?1:0)||(a.sort_order??99)-(b.sort_order??99),
@@ -159,7 +160,9 @@ function go(t){const m=/^reports-(\d+)$/.exec(t);if(m){location.replace("./repor
 
 /* ---------- data ---------- */
 async function load(key){
- if(S[key]){const s=S[key];const {data:rows,error}=await sb.from(s.table).select("*").order(s.order[0],{ascending:s.order[1]});if(error)throw error;data[key]=s.sort?[...rows].sort(s.sort):rows;return}
+ if(S[key]){const s=S[key];const {data:rows,error}=await sb.from(s.table).select("*").order(s.order[0],{ascending:s.order[1]});if(error)throw error;data[key]=s.sort?[...rows].sort(s.sort):rows;
+  if(key==="events"){const {data:m,error:x}=await sb.from("meeting_link").select("url").maybeSingle();if(x)throw x;data.join=(m&&m.url)||""}
+  return}
  if(key==="announcements"){const {data:rows,error}=await sb.from("messages").select("*").eq("channel_id","announcements").order("created_at",{ascending:false}).limit(100);if(error)throw error;data.announcements=rows;return}
  if(key==="front"){const {data:rows,error}=await sb.from("site_settings").select("*");if(error)throw error;data.front={};rows.forEach(r=>data.front[r.key]=r.value);return}
  if(key==="reports"){const q=()=>sb.from("reports").select("*,reporter:profiles!reports_reporter_id_fkey(name),message:messages!reports_message_id_fkey(id,body,author_name,author_island,created_at,removed,channel:channels(name))");
@@ -195,6 +198,7 @@ function irishToUtc(day,time){const g=new Date(`${day}T${time}:00Z`),m=x=>{const
 function vList(key){
  const s=S[key],rows=data[key]||[];
  return `<div class="bar"><h1>${s.label}</h1><button class="btn sun" data-new="1">+ Add ${s.one}</button></div>${s.help?`<p class="note">${esc(s.help)}</p>`:""}
+ ${key==="events"?`<form class="card" id="jf" style="margin-bottom:16px"><div class="fld" style="margin-top:0"><label for="jl">Joining link for all network meetings</label><input id="jl" type="url" value="${esc(data.join)}" placeholder="https://..."><span class="help">Paste your Zoom link once and it appears on every meeting with a start time. Only signed-in members can see it.</span></div><p class="err" id="jerr"></p><div class="formacts"><button class="btn pri" type="submit">Save joining link</button></div></form>`:""}
  <div class="list">${rows.length?rows.map(r=>{const [t,m,tags]=s.line(r);const img=s.img&&s.img(r);return `<div class="item">${img?`<img class="thumb" src="${esc(img)}" alt="">`:""}<div class="txt"><b>${esc(t)}</b><span class="meta">${esc(m)}</span><div style="margin-top:4px">${tags||""}</div></div><div class="acts">${key==="opportunities"&&r.status==="pending"?`<button class="btn sm sun" data-status="${r.id}|published">Publish</button>`:""}<button class="btn sm" data-edit="${r.id}">Edit</button><button class="btn sm danger" data-del="${r.id}">Delete</button></div></div>`}).join(""):`<p class="empty">Nothing here yet.</p>`}</div>`;
 }
 function fieldHTML(f,val){
@@ -229,6 +233,7 @@ function readForm(key){
   if((f.t==="url"||f.t==="image")&&v&&!/^https:\/\//.test(v))throw new Error(`"${f.l}" should start with https://`);
   if(f.t==="irishtime"&&v)v=irishToUtc(out.starts_on,v);
   out[f.k]=v}
+ if(out.ends_on&&out.starts_on&&out.ends_on<out.starts_on)throw new Error("The last day is before the first day.");
  return out;
 }
 
@@ -319,6 +324,8 @@ document.addEventListener("change",async e=>{
 document.addEventListener("submit",async e=>{
  e.preventDefault();const f=e.target;
  if(f.id==="lf"){$("lerr").textContent="";const {data:d,error}=await sb.auth.signInWithPassword({email:$("le").value.trim(),password:$("lp").value});if(error){$("lerr").textContent=friendly(error);return}await afterLogin(d.session);return}
+ if(f.id==="jf"){const url=$("jl").value.trim()||null;if(url&&!/^https:\/\//.test(url)){$("jerr").textContent="The link should start with https://";return}
+  run(async()=>{const {error}=await sb.from("meeting_link").upsert({one:true,url,updated_at:new Date().toISOString()});if(error)throw error},url?"Saved. Members can see it on every meeting now.":"Joining link removed");return}
  if(f.id==="ef"){let row;try{row=readForm(tab)}catch(x){$("eerr").textContent=x.message;return}
   const s=S[tab];const btn=f.querySelector("[type=submit]");btn.disabled=true;
   try{const r=editing==="new"?await sb.from(s.table).insert(row):await sb.from(s.table).update(row).eq("id",editing);if(r.error)throw r.error;editing=null;toast("Saved. It's live on the site now.");await render()}catch(x){btn.disabled=false;$("eerr").textContent=friendly(x)}return}

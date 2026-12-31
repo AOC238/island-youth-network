@@ -1028,11 +1028,11 @@ const Live={
    let prof=null;
    if(session){const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id);prof=p&&p[0]?{...p[0],email:session.user.email}:null;
     if(prof&&prof.status!=="approved"&&prof.role!=="team"){C.pending=prof;prof=null}}
-   if(!session||!prof){C.me=null;C.msgs={};C.channels=[];C.rsvps=new Set();C.saved=new Set();C.prog={};C.reports=[];C.awaiting=[];C.rx={};C.members=[];C.photos={};
+   if(!session||!prof){C.me=null;C.join=null;C.msgs={};C.channels=[];C.rsvps=new Set();C.saved=new Set();C.prog={};C.reports=[];C.awaiting=[];C.rx={};C.members=[];C.photos={};
     const {data:tt}=await sb.from("talk_teasers").select("*").order("recorded_on",{ascending:false});C.talks=tt||[];C.teasers=true;await dgBase();return}
    const id=session.user.id;
    C.me=prof;
-   const [ch,ms,rs,sv,pr,op,dir,tk,rx]=await Promise.all([
+   const [ch,ms,rs,sv,pr,op,dir,tk,rx,ml]=await Promise.all([
     sb.from("channels").select("*").order("sort",{ascending:true}),
     sb.from("messages").select("*").order("created_at",{ascending:false}).limit(500),
     sb.from("rsvps").select("event_id").eq("user_id",id),
@@ -1041,7 +1041,9 @@ const Live={
     sb.from("opportunities").select("*").order("deadline",{ascending:true}),
     sb.from("directory").select("*").order("created_at",{ascending:false}),
     sb.from("talks").select("*").order("created_at",{ascending:false}),
-    sb.from("reactions").select("message_id,user_id,emoji").order("created_at",{ascending:false}).limit(3000)]);
+    sb.from("reactions").select("message_id,user_id,emoji").order("created_at",{ascending:false}).limit(3000),
+    sb.from("meeting_link").select("url").maybeSingle()]);
+   C.join=ml.data&&ml.data.url;
    C.channels=ch.data||[];C.msgs={};(ms.data||[]).forEach(m=>addMsg({...m,mine:m.user_id===id}));
    C.rsvps=new Set((rs.data||[]).map(r=>r.event_id));C.saved=new Set((sv.data||[]).map(r=>r.opp_id));
    C.prog={};(pr.data||[]).forEach(r=>C.prog[r.module_id]={lessons:r.lessons||[],quiz_done:r.quiz_done});
@@ -1245,7 +1247,7 @@ function vOppsVisitor(id){
 }
 const visibleOpps=()=>C.opps.filter(o=>!dgReplaced(o)&&(o.status==="published"||(isTeam()&&o.status==="pending")||(C.me&&o.submitted_by&&(o.submitted_by===C.me.id||o.submitted_by==="me")&&o.status==="pending")));
 const soonOpps=()=>visibleOpps().filter(o=>o.status==="published"&&o.deadline&&isOpen(o)).sort((a,b)=>a.deadline<b.deadline?-1:1);
-const upcoming=()=>C.events.filter(e=>e.sample||(e.starts_on&&new Date(e.starts_on+"T12:00:00")>=TODAY)).sort((a,b)=>(a.starts_on||"9")<(b.starts_on||"9")?-1:1);
+const upcoming=()=>C.events.filter(e=>e.sample||(e.starts_on&&new Date(evLast(e)+"T12:00:00")>=TODAY)).sort((a,b)=>(a.starts_on||"9")<(b.starts_on||"9")?-1:1);
 /* First steps for new members: three things to do, shown under the welcome on Home until all are done or it is hidden.
    A meeting is an event with a start time, so all-day island dates are never offered here. */
 const nextMeeting=()=>upcoming().find(e=>!e.sample&&e.starts_at&&new Date(e.starts_at).getTime()+36e5>Date.now());
@@ -1487,17 +1489,28 @@ function h_vOpps(){
  </section>`;
 }
 
-/* ---- events ---- */
+/* ---- events ----
+   A network meeting is an event with a start time. All of them share one joining link, kept in meeting_link,
+   which only signed-in members can read. An event with a link of its own uses that instead. */
+const evLast=e=>e.ends_on||e.starts_on;
+const evJoin=e=>e.starts_at&&!safeUrl(e.url)?safeUrl(C.join):null;
+const evCalUrl=e=>safeUrl(e.url)||evJoin(e)||(e.starts_at?location.origin+location.pathname+"#events":"");
+const evCanGo=e=>!e.sample&&e.place!=="Worldwide";
+function evDates(e){
+ if(!e.ends_on||e.ends_on===e.starts_on)return fmtD(e.starts_on);
+ const a=new Date(e.starts_on+"T12:00:00"),b=new Date(e.ends_on+"T12:00:00"),same=a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear();
+ return `${same?a.getDate():a.toLocaleDateString("en-IE",{day:"numeric",month:"long"})} to ${fmtD(e.ends_on)}`;
+}
 function h_evWhen(e){
  if(e.starts_at){const d=new Date(e.starts_at);return d.toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZoneName:"short"})}
- return e.starts_on?`${fmtD(e.starts_on)} · time to be confirmed`:"Date to be announced";
+ return e.starts_on?evDates(e):"Date to be announced";
 }
 function h_vEvents(){
- const ev=upcoming().sort((a,b)=>(C.rsvps.has(b.id)?1:0)-(C.rsvps.has(a.id)?1:0)).slice(0,3),shape=libFor("Sardinia");
+ const all=upcoming(),ev=[...all.filter(e=>e.starts_at).slice(0,2),...all.filter(e=>!e.starts_at).sort((a,b)=>(C.rsvps.has(b.id)?1:0)-(C.rsvps.has(a.id)?1:0)).slice(0,1)],shape=libFor("Sardinia");
  return `<section class="h-events h-surface" aria-labelledby="h-ev-h">${islandSVG(shape,"h-wm")}
   <div class="h-head"><div><p class="h-eyebrow">Events</p><h2 id="h-ev-h" class="h-h2">Coming up</h2></div><a class="h-more" href="#events">All events</a></div>
   ${ev.length?`<ul class="h-elist">${ev.map(e=>{const going=C.rsvps.has(e.id);return `<li><p class="h-meta"><time datetime="${esc(e.starts_at||e.starts_on||"")}">${esc(h_evWhen(e))}</time>${e.format?` · ${esc(e.format)}`:e.place?` · ${esc(e.place)}`:""}</p><h3>${esc(e.title)}</h3>${e.host?`<p class="h-meta">Hosted by ${esc(e.host)}</p>`:""}
-   <div class="h-acts">${e.sample?'<span class="h-sample">Sample event</span>':`<button class="btn sm${going?"":" pri"}" data-rsvp="${esc(e.id)}" aria-pressed="${going}">${going?"✓ You're going":"I'll be there"}</button>`}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">Details</a>`:""}</div></li>`}).join("")}</ul>`
+   <div class="h-acts">${evJoin(e)?`<a class="btn sm" href="${esc(evJoin(e))}" target="_blank" rel="noopener">Join online</a>`:""}${e.sample?'<span class="h-sample">Sample event</span>':!evCanGo(e)?"":`<button class="btn sm${going?"":" pri"}" data-rsvp="${esc(e.id)}" aria-pressed="${going}">${going?"✓ You're going":"I'll be there"}</button>`}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">Details</a>`:""}</div></li>`}).join("")}</ul>`
   :`<div class="h-empty"><b>No events scheduled yet</b><p>The team announces calls, trainings and UN sessions here. You'll see them as soon as they're added.</p></div>`}
  </section>`;
 }
@@ -1621,7 +1634,7 @@ function vHome(){
  const feed=chanList().filter(c=>c.id!=="announcements").flatMap(c=>msgsIn(c.id).map(m=>({...m,ch:c}))).filter(m=>!m.removed).sort((a,b)=>a.created_at<b.created_at?1:-1).slice(0,6);
  const ann=msgsIn("announcements").filter(m=>!m.removed).slice(-2).reverse();
  const badges=MODULES.filter(m=>modPct(m)===100).length+C.talks.filter(watched).length;
- let cd="";if(next&&next.starts_on){const n=daysLeft(next.starts_on);cd=`<div class="count"><span><b>${n}</b><small>days</small></span></div>`}
+ let cd="";if(next&&next.starts_on&&daysLeft(next.starts_on)>=0){const n=daysLeft(next.starts_on);cd=`<div class="count"><span><b>${n}</b><small>days</small></span></div>`}
  if(H.uid!==C.me.id||H.mode!=="mem"){H.mode="mem";H.map=null;H.stats=null;H.sel=null;H.uid=C.me.id;H.t=0;H.fitted=false}
  return `${demoBanner()}<section class="hero fadein"><span class="kick">${esc(u.island)}</span><h1 style="margin-top:8px">Fáilte, ${first}.</h1><p class="lead">${unreadAll()?`${unreadAll()} new message${unreadAll()===1?"":"s"} in the community since you last looked.`:"Here's what's happening across the network."}</p>
   <div class="pills"><div class="pill"><b>${badges}</b><span>badges earned</span></div><div class="pill"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="pill"><b>${C.rsvps.size}</b><span>events you're going to</span></div></div>
@@ -1743,13 +1756,17 @@ function vCommunity(c){
  <section class="room" aria-label="${esc(ch.name)}"><div class="room-h"><div><b># ${esc(ch.name)}</b><div class="mute" style="font-size:.84rem">${esc(ch.description)}</div></div>${ch.team_only?'<span class="tag">Team posts only</span>':""}</div>
  <div class="msgs" id="msgs" data-room="${esc(ch.id)}" aria-live="polite">${msgList(ch.id)}</div>${composer(ch.id,"Message # "+ch.name,ch.team_only)}</section></div>`;
 }
+let evMore=false;
 function vEvents(){
- const up=upcoming(),past=C.events.filter(e=>!e.sample&&e.starts_on&&new Date(e.starts_on+"T12:00:00")<TODAY).sort((a,b)=>a.starts_on<b.starts_on?1:-1);
+ const up=upcoming(),mt=up.filter(e=>e.starts_at),isl=up.filter(e=>!e.starts_at),past=C.events.filter(e=>!e.sample&&e.starts_on&&new Date(evLast(e)+"T12:00:00")<TODAY).sort((a,b)=>a.starts_on<b.starts_on?1:-1);
  const row=(e,p)=>{const d=e.starts_at?new Date(e.starts_at):e.starts_on?new Date(e.starts_on+"T12:00:00"):null,r=C.rsvps.has(e.id),n=C.counts[e.id]||0;
-  return `<div class="card ev${p?" past":""}"><div class="d"><b>${d?d.getDate():"—"}</b><small>${d?d.toLocaleDateString("en-IE",{month:"short",year:"numeric"}):"TBC"}</small></div><div><h3>${esc(e.title)} ${e.sample?'<span class="tag sample">Sample</span>':""}</h3><p class="mute">${e.starts_at?esc(h_evWhen(e)):d?esc(fmtD(e.starts_on)):"Date to be announced"} · ${esc(e.place)}${!p&&n?` · ${n} going`:""}</p><p style="margin-top:8px;color:var(--ink2)">${esc(e.description)}</p>
-   <div class="acts">${!p&&C.me&&!e.sample?`<button class="btn sm ${r?"":"sun"}" data-rsvp="${esc(e.id)}">${r?"You're going ✓":"I'm going"}</button>`:""}${!p&&d?`${calMenu("eics",e.id,e.title,e.starts_on,e.description||"",safeUrl(e.url),e.place||"","Add to calendar",e.starts_at)}`:""}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${IC.ext} Read more</a>`:""}</div></div></div>`};
- return `<div class="ph"><div><span class="kick">Events</span><h1 style="margin-top:6px">What's coming up</h1><p>UN meetings, network calls and live talks. Calls for delegations are posted here and in Announcements.</p></div></div>
- <div class="evs">${up.map(e=>row(e,0)).join("")||`<p class="empty">Nothing scheduled yet.</p>`}</div>
+  return `<div class="card ev${p?" past":""}"><div class="d"><b>${d?d.getDate():"—"}</b><small>${d?d.toLocaleDateString("en-IE",{month:"short",year:"numeric"}):"TBC"}</small></div><div><h3>${esc(e.title)} ${e.sample?'<span class="tag sample">Sample</span>':""}</h3><p class="mute">${e.starts_at?esc(h_evWhen(e)):d?esc(evDates(e)):"Date to be announced"} · ${esc(e.place)}${!p&&n?` · ${n} going`:""}</p><p style="margin-top:8px;color:var(--ink2)">${esc(e.description)}</p>
+   <div class="acts">${!p&&evJoin(e)?`<a class="btn sm pri" href="${esc(evJoin(e))}" target="_blank" rel="noopener">Join online</a>`:""}${!p&&C.me&&evCanGo(e)?`<button class="btn sm ${r?"":"sun"}" data-rsvp="${esc(e.id)}">${r?"You're going ✓":"I'm going"}</button>`:""}${!p&&d?`${calMenu("eics",e.id,e.title,e.starts_on,e.description||"",evCalUrl(e),e.place||"","Add to calendar",e.starts_at,e.ends_on)}`:""}${safeUrl(e.url)?`<a class="btn sm" href="${esc(e.url)}" target="_blank" rel="noopener">${IC.ext} Read more</a>`:""}</div></div></div>`};
+ return `<div class="ph"><div><span class="kick">Events</span><h1 style="margin-top:6px">What's coming up</h1><p>Network meetings, and the dates that matter to islands around the world. Calls for delegations are posted here and in Announcements.</p></div></div>
+ ${up.length?"":`<p class="empty">Nothing scheduled yet.</p>`}
+ ${mt.length?`<div class="sec-h" style="margin-top:0"><h2>Network meetings</h2></div><p class="mute" style="margin:-6px 0 14px">For the full network. Times are shown in your own time zone.${C.me?"":" Members get the joining link when they sign in."}</p>
+ <div class="evs">${(evMore?mt:mt.slice(0,2)).map(e=>row(e,0)).join("")}</div>${mt.length>2?`<button class="btn" style="margin-top:14px" data-evmore="1" aria-expanded="${evMore}">${evMore?"Show fewer meetings":`Show all ${mt.length} meetings`}</button>`:""}`:""}
+ ${isl.length?`<div class="sec-h"><h2>Island dates</h2></div><div class="evs">${isl.map(e=>row(e,0)).join("")}</div>`:""}
  <div class="sec-h"><h2>Where the network has been</h2></div><div class="evs">${past.map(e=>row(e,1)).join("")}</div>`;
 }
 function vNews(){return `<div class="ph"><div><span class="kick">News</span><h1 style="margin-top:6px">News</h1><p>Updates from Oileán and the island world, with a link to every source.</p></div></div><div class="grid3">${NEWS.length?"":`<p class="empty">No news yet.</p>`}${NEWS.map(n=>`<a class="card wk" href="${esc(n.url||"#news")}"${n.url?' target="_blank" rel="noopener"':""}>${n.img?`<img src="${esc(n.img)}" alt="" loading="lazy" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;margin-bottom:10px">`:""}<span class="tag">${esc(n.k)}</span><h3>${esc(n.t)}</h3><p class="mute">${esc(n.s)}</p><p class="mute" style="font-size:.82rem">${esc(n.src)}</p></a>`).join("")}</div>`}
@@ -1829,18 +1846,19 @@ function reportModal(m){openModal(`<h2 id="mt">Report this message</h2><p class=
 /* ============ calendar and sharing ============ */
 // Events with a start time go in as one hour; everything else is an all-day entry.
 const calUtc=(t,h=0)=>new Date(Date.parse(t)+h*36e5).toISOString().replace(/[-:]|\.\d+/g,"");
-function icsFile(title,date,desc,url,alarm,at){
+const dayAfter=d=>new Date(Date.parse(d)+864e5).toISOString().slice(0,10);
+function icsFile(title,date,desc,url,alarm,at,end){
  const d=date.replace(/-/g,""),e=s=>String(s||"").replace(/\\/g,"\\\\").replace(/[,;]/g,m=>"\\"+m).replace(/\n/g,"\\n");
  const stamp=new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z";
- const t=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Oilean//Island Youth Network//EN","BEGIN:VEVENT","UID:"+d+"-"+Math.random().toString(36).slice(2)+"@oilean.ie","DTSTAMP:"+stamp,...(at?["DTSTART:"+calUtc(at),"DTEND:"+calUtc(at,1)]:["DTSTART;VALUE=DATE:"+d]),"SUMMARY:"+e(title),"DESCRIPTION:"+e(desc+(url?"\n"+url:"")),url?"URL:"+url:"",
+ const t=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Oilean//Island Youth Network//EN","BEGIN:VEVENT","UID:"+d+"-"+Math.random().toString(36).slice(2)+"@oilean.ie","DTSTAMP:"+stamp,...(at?["DTSTART:"+calUtc(at),"DTEND:"+calUtc(at,1)]:["DTSTART;VALUE=DATE:"+d,"DTEND;VALUE=DATE:"+dayAfter(end||date.slice(0,10)).replace(/-/g,"")]),"SUMMARY:"+e(title),"DESCRIPTION:"+e(desc+(url?"\n"+url:"")),url?"URL:"+url:"",
   ...(alarm?["BEGIN:VALARM","TRIGGER:-P7D","ACTION:DISPLAY","DESCRIPTION:"+e("One week to go: "+title),"END:VALARM"]:[]),"END:VEVENT","END:VCALENDAR"].filter(Boolean).join("\r\n");
  const name=title.replace(/[^\w\s-]/g,"").slice(0,50).trim()+".ics";
  if(window.claude&&window.claude.use){window.claude.use("downloads").then(dl=>dl?dl.save({filename:name,data:t}):null).then(r=>{if(r===null)toast("Downloads aren't available in this preview.")}).catch(()=>toast("The calendar file wasn't saved."));return}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/calendar"}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
 // "Add to calendar" menu: Google and Outlook open their own add-event pages; Apple gets a calendar file.
-function calMenu(kind,id,title,date,desc,url,place,label,at){
- const d=String(date).slice(0,10),nx=new Date(Date.parse(d)+864e5).toISOString().slice(0,10),D=x=>x.replace(/-/g,""),q=encodeURIComponent;
+function calMenu(kind,id,title,date,desc,url,place,label,at,end){
+ const d=String(date).slice(0,10),nx=dayAfter(end||d),D=x=>x.replace(/-/g,""),q=encodeURIComponent;
  const body=desc+(url?`\n\n${url}`:"");
  const g=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${q(title)}&dates=${at?`${calUtc(at)}/${calUtc(at,1)}`:`${D(d)}/${D(nx)}`}&details=${q(body)}${place?`&location=${q(place)}`:""}`;
  const ms=host=>`https://${host}/calendar/0/action/compose?subject=${q(title)}${at?`&startdt=${q(new Date(at).toISOString())}&enddt=${q(new Date(Date.parse(at)+36e5).toISOString())}`:`&startdt=${d}&enddt=${nx}&allday=true`}&body=${q(body)}${place?`&location=${q(place)}`:""}`;
@@ -2452,13 +2470,14 @@ document.addEventListener("click",async e=>{
  if(el=g("pint")){el.setAttribute("aria-pressed",el.getAttribute("aria-pressed")!=="true");return}
  if(el=g("showsteps")){hideCheck=false;store.set("iyn-hidesteps",false);if(["","#home"].includes(location.hash))route();else location.hash="#home";return}
  if(el=g("intro")){location.hash="#community-general";setTimeout(()=>{const t=$("ctext");if(t&&!t.value){t.value=`Hi everyone, I'm ${C.me.name.split(" ")[0]} from ${C.me.island}. `;t.focus()}},60);return}
+ if(el=g("evmore")){evMore=!evMore;rerender();return}
  if(el=g("hidecheck")){hideCheck=true;store.set("iyn-hidesteps",true);rerender();return}
  if(el=g("topic")){TF=el.dataset.topic;rerender();return}
  if(el=g("kind")){OF.kind=el.dataset.kind;rerender();return}
  if(el=g("show")){OF.show=el.dataset.show;rerender();return}
  if(el=g("save")){const id=el.dataset.save,on=!C.saved.has(id);act(()=>B.save(id,on),on?"Saved. Find it under Saved.":"Removed from saved");return}
  if(el=g("ics")){const o=C.opps.find(x=>String(x.id)===el.dataset.ics);if(o){icsFile("Deadline: "+o.title,o.deadline,`${o.org}. ${o.deadline_note||""}`,o.url,true);toast("Calendar file ready. Open it to add the deadline, with a reminder a week before.")}return}
- if(el=g("eics")){const ev=C.events.find(x=>String(x.id)===el.dataset.eics);if(ev)icsFile(ev.title,ev.starts_on,`${ev.place}. ${ev.description}`,ev.url||"",false,ev.starts_at);return}
+ if(el=g("eics")){const ev=C.events.find(x=>String(x.id)===el.dataset.eics);if(ev)icsFile(ev.title,ev.starts_on,`${ev.place}. ${ev.description}`,evCalUrl(ev),false,ev.starts_at,ev.ends_on);return}
  if(el=g("share")){const o=C.opps.find(x=>String(x.id)===el.dataset.share);if(o)shareOpp(o);return}
  if(el=g("copy")){try{await navigator.clipboard.writeText(el.dataset.copy);toast("Link copied")}catch(x){toast(el.dataset.copy)}return}
  if(el=g("pub")){act(()=>B.setOppStatus(el.dataset.pub,"published"),"Published");return}
