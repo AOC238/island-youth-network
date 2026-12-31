@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Report · Island Youth Network</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#012e4f">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--navy:#012e4f;--teal:#0a7189;--sun:#ffb547;--coral:#d9480f;--bg:#f2f5f7;--card:#fff;--ink:#0c2132;--ink2:#3a5468;--mute:#66798a;--line:#dde5ea;--tint:#e7f2f5;--ok:#1f8a5b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:Archivo,Figtree,sans-serif;font-weight:700;margin:0;line-height:1.2}
+a{color:var(--teal)}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 0}
+.top .row{display:flex;align-items:center;gap:10px;max-width:960px;margin:0 auto}
+.top b{font:700 1.05rem Archivo,sans-serif}
+.top small{display:block;color:#a9c6d4;font-size:.78rem}
+.top .r{margin-left:auto;display:flex;gap:6px}
+.top .r a,.top .r button{color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:9px;padding:7px 11px;font-size:.85rem;font-weight:600;text-decoration:none}
+.tabs{display:flex;gap:4px;overflow-x:auto;max-width:960px;margin:10px auto 0;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:none;color:#cfe3ec;padding:10px 12px;font-weight:600;border-bottom:3px solid transparent;font-size:.92rem}
+.tabs .cnt{display:inline-block;min-width:20px;padding:1px 6px;border-radius:10px;background:#c8401f;color:#fff;font-size:.78rem;text-align:center}
+.tabs button[aria-current=true]{color:#fff;border-bottom-color:var(--sun)}
+main{max-width:960px;margin:0 auto;padding:18px 14px 80px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.bar h1{font-size:1.4rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:700;font-size:.92rem;color:var(--ink);text-decoration:none}
+.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.sun{background:var(--sun);border-color:var(--sun);color:#1b1300}
+.btn.danger{color:var(--coral);border-color:#f3c9b8}
+.btn.sm{min-height:36px;padding:5px 10px;font-size:.84rem}
+.btn[disabled]{opacity:.5}
+.list{display:grid;gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
+.item .txt{flex:1}
+.item b{display:block;font-weight:700}
+.item .meta{display:block;color:var(--mute);font-size:.86rem}
+.item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:600px){.item{flex-direction:column}.item .acts{justify-content:flex-start}}
+.tag{display:inline-block;font-size:.74rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--tint);color:var(--ink2);margin-right:4px}
+.tag.warn{background:#fff1d6;color:#7a4b00}.tag.ok{background:#dcf3e7;color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.fld{display:grid;gap:5px;margin-top:14px}
+.fld label{font-weight:700;font-size:.9rem}
+.fld .help{color:var(--mute);font-size:.82rem}
+.fld input,.fld select,.fld textarea{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fbfcfd;min-height:46px;width:100%}
+.fld textarea{min-height:90px;resize:vertical}
+.ck{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:600}
+.ck input{width:22px;height:22px;accent-color:var(--teal)}
+.formacts{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.err{color:var(--coral);font-weight:600;margin-top:10px}
+.empty{color:var(--mute);padding:20px 0;text-align:center}
+.login{max-width:420px;margin:8vh auto 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 16px;border-radius:12px;font-weight:600;display:none;z-index:50;max-width:92vw}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:600px){.grid2{grid-template-columns:1fr}}
+.thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--tint);flex:none}
+.uploadrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.note{background:#fff8e8;border-radius:10px;padding:10px 12px;font-size:.88rem;color:#5c3d00;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:8px 12px;font-weight:600;font-size:.88rem}
+.seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.1rem;background:var(--bg);border-left:4px solid var(--sun);border-radius:8px;padding:14px;margin:14px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+.done{background:#dcf3e7;color:#155c3b;border-radius:10px;padding:12px 14px;font-weight:600;margin-top:16px}
+.top{padding-bottom:12px}main{max-width:680px}
+</style>
+</head>
+<body>
+<header class="top"><div class="row"><div><b>Report</b><small>Island Youth Network</small></div><div class="r"><a href="./admin.html#reports">All reports</a></div></div></header>
+<main id="main"><p class="empty">Loading…</p></main>
+<div class="toast" id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+{
+/* One reported message on its own page. The alert email links here: report.html?id=12, or ?id=example for a test. */
+const CFG=window.IYN_CONFIG||{};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3000)};
+const fmtD=s=>s?new Date(String(s).slice(0,10)+"T12:00:00").toLocaleDateString("en-IE",{day:"numeric",month:"short",year:"numeric"}):"";
+const fmtT=s=>new Date(s).toLocaleString("en-IE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
+const friendly=e=>{const m=(e&&e.message)||String(e||"");if(/Invalid login/i.test(m))return"That email and password don't match.";if(/duplicate key/i.test(m))return"There is already one with that name.";if(/banned_words_word_check/i.test(m))return"Please use lowercase letters only, with no spaces or symbols.";if(/check constraint/i.test(m))return"Please check the details: links must start with https://, and latitude and longitude must be real coordinates.";if(/row-level security|permission denied/i.test(m))return"You don't have permission to do that.";if(/mime type|not supported/i.test(m))return"That file type isn't allowed. Use an image (PNG, JPG, WebP, GIF) or a PDF.";if(/exceeded|too large|maximum allowed size/i.test(m))return"That file is too big. The limit is 50 MB.";return m||"Something went wrong."};
+const id=new URLSearchParams(location.search).get("id")||"",example=id==="example";
+let sb=null,r=null,next=null;
+const page=h=>{$("main").innerHTML=h};
+const back='<p style="margin-top:18px"><a href="./admin.html#reports">See all reports</a></p>';
+const say=(h,p)=>page(`<div class="card"><h1>${h}</h1><p>${p}</p></div>${back}`);
+function login(msg){
+ page(`<form class="card login" id="lf"><h1>Sign in to see this report</h1><p style="color:var(--mute);margin-top:4px">For the Island Youth Network team. Use the same email and password as the app.</p>
+ <div class="fld"><label for="le">Email</label><input id="le" type="email" autocomplete="email" required></div>
+ <div class="fld"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div>
+ <p class="err" id="lerr" role="alert">${esc(msg||"")}</p><div class="formacts"><button class="btn pri" type="submit">Sign in</button></div></form>`);
+}
+async function start(){
+ if(example){r={id:0,status:"open",reason:"Just testing the alert.",created_at:new Date().toISOString(),reporter:{name:"Another Member"},message:{id:0,body:"This is an example of a reported message.",author_name:"Test Member",author_island:"Inis Mór",created_at:new Date(Date.now()-6e5).toISOString(),removed:false,channel:{name:"General"}}};return show()}
+ if(!/^\d+$/.test(id))return say("No report chosen","Open a report from the email or from the list of reports.");
+ sb=sb||window.supabase.createClient(CFG.url,CFG.anonKey);
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session)return login();
+ const p=await sb.from("profiles").select("role").eq("id",session.user.id);if(p.error)throw p.error;
+ if(!p.data[0]||p.data[0].role!=="team")return say("This page is for the team","The account you are signed in with isn't on the Island Youth Network team.");
+ await load();
+}
+async function load(){
+ const q=await sb.from("reports").select("*,reporter:profiles!reports_reporter_id_fkey(name),message:messages!reports_message_id_fkey(id,body,author_name,author_island,created_at,removed,channel:channels(name))").eq("id",id);
+ if(q.error)throw q.error;r=q.data[0];
+ if(!r||!r.message)return say("This report is gone","The message it was about has been deleted, so there is nothing left to do.");
+ const n=await sb.from("reports").select("id").eq("status","open").neq("id",id).order("created_at",{ascending:true}).limit(1);
+ next=n.data&&n.data[0];show();
+}
+function show(){
+ const m=r.message,open=r.status==="open";
+ page(`${example?'<p class="note"><b>This is an example.</b> The buttons work so you can try them, but nothing real is changed. A real report opens on a page just like this one.</p>':""}
+ <div class="card"><div class="bar" style="margin:0"><h1>Reported message</h1>${open?'<span class="tag warn">Waiting for you</span>':'<span class="tag ok">Dealt with</span>'}</div>
+ <div class="msg">${esc(m.body)}</div>
+ <dl><dt>Posted by</dt><dd>${esc(m.author_name)}, ${esc(m.author_island)}</dd><dt>Where</dt><dd>#${esc(m.channel&&m.channel.name)}, ${esc(fmtT(m.created_at))}</dd><dt>Reported by</dt><dd>${esc((r.reporter&&r.reporter.name)||"A member")}, ${esc(fmtT(r.created_at))}</dd><dt>Reason</dt><dd>${esc(r.reason||"Not given")}</dd></dl>
+ ${open?"":`<p class="done" role="status">${m.removed?"The message is removed. Only the team can see it.":"The message is staying up. Everyone can see it."}</p>`}
+ <div class="formacts">${open&&!m.removed?'<button class="btn danger" data-act="removed">Remove message</button><button class="btn pri" data-act="kept">Keep message</button>':m.removed?`${open?'<button class="btn pri" data-act="removed">Leave it removed</button>':""}<button class="btn" data-act="restore">Put it back</button>`:'<button class="btn danger" data-act="removed">Remove it after all</button>'}</div>
+ <p class="help" style="color:var(--mute);font-size:.88rem;margin:14px 0 0">Removing hides the message from everyone except the team. The person who posted it isn't told who reported them.</p></div>
+ ${!open&&next?`<p style="margin-top:18px"><a class="btn sun" href="./report.html?id=${next.id}">Next report</a></p>`:""}${back}`);
+}
+async function act(a){
+ const m=r.message,st=a==="removed"?"removed":"kept";
+ if(example){m.removed=a==="removed";r.status=st;return show()}
+ /* .select() returns the rows changed, so a change the database refused is never shown as done */
+ const sure=q=>{if(q.error)throw q.error;if(!q.data.length)throw new Error("That didn't save. Please reload the page and try again.")};
+ if(a!=="kept")sure(await sb.from("messages").update({removed:a==="removed"}).eq("id",m.id).select("id"));
+ sure(await sb.from("reports").update({status:st}).eq("id",r.id).select("id"));
+ /* removing or restoring settles every other report about the same message too */
+ if(a!=="kept"){let q=sb.from("reports").update({status:st}).eq("message_id",m.id);if(a==="removed")q=q.eq("status","open");const {error}=await q;if(error)throw error}
+ await load();
+}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-act]");if(!b)return;
+ document.querySelectorAll("[data-act]").forEach(x=>x.disabled=true);
+ try{await act(b.dataset.act)}catch(x){toast(friendly(x));document.querySelectorAll("[data-act]").forEach(x=>x.disabled=false)}});
+document.addEventListener("submit",async e=>{e.preventDefault();const b=e.target.querySelector("button");b.disabled=true;
+ const {error}=await sb.auth.signInWithPassword({email:$("le").value.trim(),password:$("lp").value});
+ if(error){$("lerr").textContent=friendly(error);b.disabled=false;return}
+ start().catch(fail)});
+const fail=e=>page(`<div class="card"><h1>This report didn't load</h1><p class="err">${esc(friendly(e))}</p><a class="btn" href="">Try again</a></div>${back}`);
+start().catch(fail);
+}
+</script>
+</body>
+</html>

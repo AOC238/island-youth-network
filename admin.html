@@ -149,10 +149,10 @@ async function afterLogin(session){
  if(!first){const {count}=openReports?{}:await sb.from("profiles").select("id",{count:"exact",head:true}).eq("status","pending");first=openReports?"reports":count?"members":"announcements"}
  go(first);
 }
-let openReports=0,focusRep="";
+let openReports=0;
 async function countReports(){const {count}=await sb.from("reports").select("id",{count:"exact",head:true}).eq("status","open");openReports=count||0;drawTabs()}
 function drawTabs(){$("tabs").innerHTML=TABS.map(t=>`<button data-tab="${t[0]}" aria-current="${tab===t[0]}">${t[1]}${t[0]==="reports"&&openReports?` <span class="cnt">${openReports}</span>`:""}</button>`).join("")}
-function go(t){const m=/^reports-(\d+)$/.exec(t);focusRep=m?m[1]:"";if(m)t="reports"; /* the alert email links straight to one report */
+function go(t){const m=/^reports-(\d+)$/.exec(t);if(m){location.replace("./report.html?id="+m[1]);return} /* links in the first alert emails */
  tab=TABS.some(x=>x[0]===t)?t:"announcements";editing=null;history.replaceState(null,"","#"+tab);drawTabs();render()}
 
 /* ---------- data ---------- */
@@ -175,7 +175,6 @@ async function render(){
  try{await load(tab)}catch(e){$("main").innerHTML=`<p class="err">${esc(friendly(e))}</p>`;return}
  const v={reports:vReports,announcements:vAnn,front:vFront,members:vMembers,files:vFiles}[tab];
  $("main").innerHTML=v?v():(editing?vForm(tab):vList(tab));
- if(tab==="reports"&&focusRep){const el=$("rep-"+focusRep);if(el)el.scrollIntoView({block:"center"});focusRep=""}
 }
 const pubUrl=name=>sb.storage.from("uploads").getPublicUrl(name).data.publicUrl;
 async function upload(file){
@@ -255,8 +254,8 @@ function vFront(){
 /* ---------- reported messages ---------- */
 function vReports(){
  const row=(r,open)=>{const m=r.message||{},id=`${r.id}|`;
-  return `<div class="item" id="rep-${r.id}"${String(r.id)===focusRep?' style="outline:3px solid var(--sun)"':""}><div class="txt"><b style="font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.body||"(message no longer exists)")}</b><span class="meta">Posted by ${esc(m.author_name)}, ${esc(m.author_island)} in #${esc(m.channel&&m.channel.name)} · ${esc(fmtT(m.created_at))}</span><span class="meta">Reported by ${esc((r.reporter&&r.reporter.name)||"a member")} · ${esc(fmtT(r.created_at))}</span><span class="meta">Reason: ${esc(r.reason||"Not given")}</span>${open?"":`<div style="margin-top:4px">${m.removed?'<span class="tag warn">Removed</span>':'<span class="tag ok">Kept</span>'}</div>`}</div>
-  <div class="acts">${open?`<button class="btn sm danger" data-rep="${id}removed|${m.id}">Remove message</button><button class="btn sm" data-rep="${id}kept|${m.id}">Keep message</button>`:m.removed?`<button class="btn sm" data-rep="${id}restore|${m.id}">Put it back</button>`:""}</div></div>`};
+  return `<div class="item" id="rep-${r.id}"><div class="txt"><b style="font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.body||"(message no longer exists)")}</b><span class="meta">Posted by ${esc(m.author_name)}, ${esc(m.author_island)} in #${esc(m.channel&&m.channel.name)} · ${esc(fmtT(m.created_at))}</span><span class="meta">Reported by ${esc((r.reporter&&r.reporter.name)||"a member")} · ${esc(fmtT(r.created_at))}</span><span class="meta">Reason: ${esc(r.reason||"Not given")}</span>${open?"":`<div style="margin-top:4px">${m.removed?'<span class="tag warn">Removed</span>':'<span class="tag ok">Kept</span>'}</div>`}</div>
+  <div class="acts"><a class="btn sm${open?" pri":""}" href="./report.html?id=${r.id}">Open report</a>${open?`<button class="btn sm danger" data-rep="${id}removed|${m.id}">Remove message</button><button class="btn sm" data-rep="${id}kept|${m.id}">Keep message</button>`:m.removed?`<button class="btn sm" data-rep="${id}restore|${m.id}">Put it back</button>`:""}</div></div>`};
  const o=data.reports||[],d=data.reviewed||[];
  return `<div class="bar"><h1>Reports</h1></div><p class="note">Messages that members have reported. Removing one hides it from everyone except the team. The person who posted it isn't told who reported them.</p>
  <div class="list">${o.length?o.map(r=>row(r,1)).join(""):`<p class="empty">Nothing to review. New reports appear here, and you get an email.</p>`}</div>
