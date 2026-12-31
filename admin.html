@@ -29,6 +29,8 @@ button{cursor:pointer}
 .top .r a,.top .r button{color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:9px;padding:7px 11px;font-size:.85rem;font-weight:600;text-decoration:none}
 .tabs{display:flex;gap:4px;overflow-x:auto;max-width:960px;margin:10px auto 0;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
+@media(min-width:700px){.tabs{flex-wrap:wrap;row-gap:0}}
+@media(max-width:699px){.tabs{padding-right:36px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}}
 .tabs button{flex:none;border:0;background:none;color:#cfe3ec;padding:10px 12px;font-weight:600;border-bottom:3px solid transparent;font-size:.92rem}
 .tabs .cnt{display:inline-block;min-width:20px;padding:1px 6px;border-radius:10px;background:#c8401f;color:#fff;font-size:.78rem;text-align:center}
 .tabs button[aria-current=true]{color:#fff;border-bottom-color:var(--sun)}
@@ -151,7 +153,7 @@ async function afterLogin(session){
 }
 let openReports=0;
 async function countReports(){const {count}=await sb.from("reports").select("id",{count:"exact",head:true}).eq("status","open");openReports=count||0;drawTabs()}
-function drawTabs(){$("tabs").innerHTML=TABS.map(t=>`<button data-tab="${t[0]}" aria-current="${tab===t[0]}">${t[1]}${t[0]==="reports"&&openReports?` <span class="cnt">${openReports}</span>`:""}</button>`).join("")}
+function drawTabs(){$("tabs").innerHTML=TABS.map(t=>`<button data-tab="${t[0]}" aria-current="${tab===t[0]}">${t[1]}${t[0]==="reports"&&openReports?` <span class="cnt">${openReports}</span>`:""}</button>`).join("");const n=$("tabs"),c=n.querySelector("[aria-current=true]");if(c)n.scrollLeft=c.offsetLeft-n.offsetLeft-40}
 function go(t){const m=/^reports-(\d+)$/.exec(t);if(m){location.replace("./report.html?id="+m[1]);return} /* links in the first alert emails */
  tab=TABS.some(x=>x[0]===t)?t:"announcements";editing=null;history.replaceState(null,"","#"+tab);drawTabs();render()}
 
