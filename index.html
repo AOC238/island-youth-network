@@ -37,9 +37,9 @@
 :root{color-scheme:light dark;
  --navy:#012e4f;--navy2:#03466b;--teal:#0a7189;--glow:#2fc4c0;--sun:#ffb547;--sun2:#f29e1f;--coral:#ff6b4a;
  --bg:light-dark(#f2f5f7,#07131c);--card:light-dark(#ffffff,#0e1f2b);--card2:light-dark(#f7fafb,#122735);
- --ink:light-dark(#0c2132,#e8f0f4);--ink2:light-dark(#3a5468,#b9cbd6);--mute:light-dark(#66798a,#8ea3b1);
+ --ink:light-dark(#0c2132,#e8f0f4);--ink2:light-dark(#3a5468,#b9cbd6);--mute:light-dark(#566879,#8ea3b1);
  --line:light-dark(#e1e8ed,#1d3443);--tint:light-dark(#e7f2f5,#123041);--link:light-dark(#0a6680,#6fd3d0);
- --ok:light-dark(#1f8a5b,#5fd39c);--shadow:0 1px 2px rgba(1,30,50,.06),0 8px 24px -12px rgba(1,30,50,.18);
+ --ok:light-dark(#17734b,#5fd39c);--tealt:light-dark(#0a7189,#7fd0d6);--hot:light-dark(#c23f0c,#ff9a80);--shadow:0 1px 2px rgba(1,30,50,.06),0 8px 24px -12px rgba(1,30,50,.18);
  --r:16px;--disp:"Archivo",Figtree,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -75,9 +75,9 @@ button{cursor:pointer}
 .tag{width:fit-content;justify-self:start;display:inline-flex;align-items:center;gap:5px;font-size:.76rem;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--tint);color:var(--ink2);letter-spacing:.01em}
 .tag.sample{background:light-dark(#fff1d6,#3a2c10);color:light-dark(#7a4b00,#ffd28a)}
 .tag.ok{background:light-dark(#dcf3e7,#123828);color:var(--ok)}
-.kick{font:700 .74rem/1 Figtree,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--teal)}
+.kick{font:700 .74rem/1 Figtree,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--tealt)}
 .mute{color:var(--mute);font-size:.9rem}
-.err{color:var(--coral);font-weight:600;font-size:.9rem;margin-top:10px;min-height:1px}
+.err{color:var(--hot);font-weight:600;font-size:.9rem;margin-top:10px;min-height:1px}
 .empty{color:var(--mute);padding:8px 0}
 
 /* ---------- forms ---------- */
@@ -131,7 +131,7 @@ button{cursor:pointer}
  .tabbar a svg{width:23px;height:23px}
  .tabbar a[aria-current=page]{color:light-dark(var(--navy),var(--glow))}
  .tabbar a[aria-current=page]::after{content:"";position:absolute;top:0;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--sun)}
- .tabbar .dot{position:absolute;top:5px;left:56%;background:var(--coral);color:#fff;font-size:.62rem;font-weight:800;border-radius:99px;padding:0 6px}
+ .tabbar .dot{position:absolute;top:5px;left:56%;background:#c23f0c;color:#fff;font-size:.62rem;font-weight:800;border-radius:99px;padding:0 6px}
 }
 .iconbtn{display:none;width:42px;height:42px;border-radius:12px;border:0;background:rgba(255,255,255,.1);color:#fff;align-items:center;justify-content:center}
 .iconbtn svg{width:21px;height:21px}
@@ -176,7 +176,7 @@ button{cursor:pointer}
 .land-logo{width:min(340px,70%);margin-bottom:18px}
 .vals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
 @media(max-width:820px){.vals{grid-template-columns:1fr}}
-.val .ic{width:48px;height:48px;border-radius:14px;background:var(--tint);color:var(--teal);display:grid;place-items:center;margin-bottom:12px}
+.val .ic{width:48px;height:48px;border-radius:14px;background:var(--tint);color:var(--tealt);display:grid;place-items:center;margin-bottom:12px}
 .val .ic svg{width:26px;height:26px}
 .val h3{font-size:1.15rem;margin-bottom:6px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
@@ -188,9 +188,8 @@ button{cursor:pointer}
 /* ---------- home ---------- */
 .fsteps{margin-top:18px}.fs-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:12px}.fs-top h2{font-size:1.25rem;margin-top:6px}
 .fsteps ol{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
-.fsteps li{display:flex;gap:12px}.fsteps li i{width:30px;height:30px;border-radius:50%;border:2px solid var(--teal);color:var(--teal);display:grid;place-items:center;flex:none;font:700 .9rem/1 Figtree,sans-serif}
+.fsteps li{display:flex;gap:12px}.fsteps li i{width:30px;height:30px;border-radius:50%;border:2px solid var(--teal);color:var(--tealt);display:grid;place-items:center;flex:none;font:700 .9rem/1 Figtree,sans-serif}
 .fsteps li.done i{background:var(--ok);border-color:var(--ok);color:light-dark(#fff,#0c2132)}.fsteps li h3{font-size:1.02rem;line-height:30px}.fsteps li p{font-size:.93rem;margin:2px 0 10px}
-.fs-more{margin-top:16px;display:flex;flex-wrap:wrap;gap:6px 16px}
 .check{display:grid;gap:4px;margin-top:14px}
 .check a,.check div{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;text-decoration:none;color:var(--ink);font-weight:600}
 .check a:hover{background:var(--card2)}
@@ -227,8 +226,8 @@ a.talk:hover .thumb{transform:translateY(-3px)}
 a.talk:hover .thumb .play span{transform:scale(1.08)}
 .thumb .play svg{width:22px;height:22px;margin-left:3px}
 .thumb .dur{position:absolute;right:10px;bottom:10px;background:rgba(1,20,35,.78);color:#fff;font-size:.76rem;font-weight:700;padding:3px 8px;border-radius:8px}
-.thumb .wd{position:absolute;left:10px;bottom:10px;background:var(--ok);color:#fff;font-size:.74rem;font-weight:800;padding:3px 9px;border-radius:8px}
-.thumb .lock{position:absolute;inset:0;display:grid;place-items:center;background:rgba(1,25,42,.45);color:#fff;font-weight:700;text-align:center;gap:6px;align-content:center}
+.thumb .wd{position:absolute;left:10px;bottom:10px;background:#17734b;color:#fff;font-size:.74rem;font-weight:800;padding:3px 9px;border-radius:8px}
+.thumb .lock{position:absolute;inset:0;display:grid;place-items:center;background:rgba(1,25,42,.12);color:#fff;font-weight:700;text-align:center;gap:6px;align-content:center}
 .thumb .lock svg{width:28px;height:28px;margin:0 auto}
 .talk h3{font-size:1.08rem;line-height:1.25}
 .talk .by{font-size:.86rem;color:var(--mute)}
@@ -288,9 +287,9 @@ a.talk:hover .thumb .play span{transform:scale(1.08)}
 .opp .meta b{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin-bottom:2px}
 .opp .acts{display:flex;gap:8px;flex-wrap:wrap}
 .dl{display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:.78rem;padding:4px 10px;border-radius:99px;background:var(--tint);color:var(--ink2)}
-.dl.soon{background:var(--coral);color:#fff}
+.dl.soon{background:#c23f0c;color:#fff}
 .dl.closed{background:var(--line);color:var(--mute)}
-.mini{display:grid;gap:8px;text-decoration:none;color:inherit;border-left:5px solid var(--k,var(--teal))}
+.mini{display:grid;gap:8px;align-content:start;text-decoration:none;color:inherit;border-left:5px solid var(--k,var(--teal))}
 .mini b{font:700 1.05rem/1.3 var(--disp)}
 a.mini:hover{border-color:var(--teal)}
 
@@ -311,7 +310,7 @@ a.mini:hover{border-color:var(--teal)}
 .msg .who span{font-weight:500;color:var(--mute);font-size:.78rem;margin-left:6px}
 .msg .txt{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:1px}
 .msg.pinned{background:light-dark(#fff8e8,#2a2210);border-radius:14px;padding:10px;margin:0 -10px}
-.msg.mine .bubble-who{color:var(--teal)}
+.msg.mine .bubble-who{color:var(--tealt)}
 .mtools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .rx{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--card2);border-radius:99px;padding:2px 9px;font-size:.84rem;min-height:30px;font-weight:700;color:var(--ink2)}
 .rx[aria-pressed=true]{border-color:var(--teal);background:var(--tint);color:light-dark(var(--navy),var(--glow))}
@@ -385,14 +384,14 @@ a.mini:hover{border-color:var(--teal)}
 .gz-teaser{display:flex;align-items:center;gap:14px;margin-top:18px;text-decoration:none;color:inherit;border-left:5px solid var(--sun)}
 .gz-teaser h3{font-size:1.15rem;margin:2px 0}
 .gz-teaser .btn{margin-left:auto;flex:none}
-.gz-ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--tint);color:var(--teal);flex:none}
+.gz-ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--tint);color:var(--tealt);flex:none}
 .gz-ic svg{width:26px;height:26px}
 .gz{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
 @media(max-width:900px){.gz{grid-template-columns:1fr}}
 .gz-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .gz-clues{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .gz-clues li{padding:10px 12px;border-radius:12px;background:var(--tint);line-height:1.4}
-.gz-clues li span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--teal);margin-bottom:2px}
+.gz-clues li span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--tealt);margin-bottom:2px}
 .gz-clues li.off{background:none;border:1px dashed var(--line);color:var(--mute);font-size:.88rem}
 .gz-clues li.off span{color:var(--mute)}
 .gz-clues li.on:last-child{animation:fi .35s ease}
@@ -401,7 +400,7 @@ a.mini:hover{border-color:var(--teal)}
 .gz-g.empty{background:none;border-style:dashed}
 .gz-g .gn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gz-g .gk{color:var(--ink2);font-variant-numeric:tabular-nums;font-size:.92rem}
-.gz-g .gd{display:grid;place-items:center;color:var(--teal)}
+.gz-g .gd{display:grid;place-items:center;color:var(--tealt)}
 .gz-g .gd svg{width:22px;height:22px;transition:transform .4s}
 .gz-g .gp{position:relative;height:26px;border-radius:8px;background:var(--tint);overflow:hidden}
 .gz-g .gp::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:linear-gradient(90deg,#ffd58a,var(--sun))}
@@ -432,7 +431,7 @@ img.av{object-fit:cover;background:var(--tint);padding:0}
 .lbl{font-weight:700;font-size:.9rem}
 
 .gz-how{margin-top:14px;font-size:.9rem;color:var(--ink2)}
-.gz-how summary{cursor:pointer;font-weight:700;color:var(--teal)}
+.gz-how summary{cursor:pointer;font-weight:700;color:var(--tealt)}
 .gz-how p{margin:8px 0 0}
 
 .pe-frame{position:relative;margin:0 auto;overflow:hidden;border-radius:16px;background:#0b1b28;touch-action:none;cursor:grab;user-select:none}
@@ -468,7 +467,7 @@ img.av{object-fit:cover;background:var(--tint);padding:0}
    Tokens: one radius scale (8/14/20), one spacing step (8px), type scale 13/15/17/22/30/44. */
 .h-page{--hr:20px;--hr2:14px;--sea:light-dark(#e9f3f4,#0b2230);--o1:#4E97A9;--o2:#599CD3;--amber:#ffb547;display:grid;gap:24px;max-width:1240px}
 .h-surface{background:var(--card);border:1px solid var(--line);border-radius:var(--hr);padding:24px}
-.h-eyebrow{font:700 .78rem/1.2 Figtree,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--teal);margin:0 0 6px}
+.h-eyebrow{font:700 .78rem/1.2 Figtree,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--tealt);margin:0 0 6px}
 :root[data-x] .h-eyebrow,.h-eyebrow{color:light-dark(var(--teal),#7fd0d6)}
 .h-eyebrow.light{color:#a9e3e6}
 .h-h1{font-size:clamp(2rem,4.2vw,2.9rem);color:#fff;letter-spacing:-.025em}
@@ -681,7 +680,7 @@ button.h-chip.dark:hover{background:#03466b}
 .h-cta-t{margin:0;font-size:.92rem;line-height:1.4;color:#2c4456}.h-cta-t b{color:#012e4f}
 .h-cta-b{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
 .h-hero.pub .btn.sm{min-height:40px;padding:0 14px;border-radius:11px;font-size:.88rem}
-.h-look{font-size:.85rem;color:#0a6f85;min-height:40px;padding:0 4px}
+.h-look{font-size:.85rem;color:#0a6f85;min-height:40px;padding:0}
 .h-hero.pub .h-chips{left:auto}
 @media (max-width:860px){.h-hero.pub{min-height:0;display:flex;flex-direction:column}.h-hero.pub .h-mapbox{height:62vh;min-height:320px}.h-cta{position:relative;left:auto;bottom:auto;max-width:none;margin:12px;box-shadow:inset 0 0 0 1px #e2ecef}.h-hero.pub .h-chips{display:none}}
 
@@ -794,7 +793,7 @@ const MODULES=[
  {id:"eu",ic:"eu",t:"The EU Islands Strategy",s:"Europe's first strategy for islands, adopted in June 2026, and what it could mean for your island.",lessons:[
   {t:"What was adopted",b:["On 10 June 2026 the European Commission adopted its first-ever strategy dedicated to islands, alongside a strategy for coastal communities.","Islands across the EU share challenges such as isolation, limited connectivity, high transport costs, small markets and population decline. The strategy aims to make sure EU policies and funding reflect those realities."],key:"This strategy covers EU islands, including Ireland's islands, the Canaries and the Greek and Nordic islands."},
   {t:"The four pillars",b:["The strategy is built around four pillars: economic development and connectivity; energy security and climate resilience; communities and demography; and security and crisis preparedness.","It also promotes regular dialogue between EU institutions and the people who represent islands."],key:"Think about which pillar your island's biggest issue sits under. That's where your voice is most useful."},
-  {t:"Getting island voices heard",b:["Island regions, through networks such as the CPMR Islands Commission, have argued that regional and local authorities must be full partners in delivering the strategy.","During 2026 Oileán has been running community workshops on Irish islands about the strategy, funded through the Communicating Europe Initiative."],key:"Ask: who represents your island in this dialogue, and how do young people feed into it?"}
+  {t:"Getting island voices heard",b:["Island regions, through networks such as the CPMR Islands Commission, have argued that regional and local authorities must be full partners in delivering the strategy.","In 2026 Oileán ran community workshops on Irish islands about the strategy, funded through the Communicating Europe Initiative."],key:"Ask: who represents your island in this dialogue, and how do young people feed into it?"}
  ],quiz:{q:"When did the European Commission adopt its first strategy for islands?",o:["June 2026","January 2025","November 2024"],a:0}},
  {id:"voice",ic:"mic",t:"Speak for your island",s:"Turn your island's story into a clear two-minute statement and a good meeting.",lessons:[
   {t:"A two-minute statement",b:["Start with who you are and where you're from, in one sentence.","Give one concrete example from your island: a storm, a ferry, a school, a fishery. One real detail beats ten statistics.","Make one clear ask: what do you want the people in the room to do? Then thank them and stop."],key:"Structure: who I am, what's happening, what I'm asking for. About 250 words is two minutes."},
@@ -876,7 +875,7 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v)
 const uid=()=>Date.now()+Math.floor(Math.random()*1000);
 const daysLeft=d=>d?Math.round((new Date(d+"T12:00:00")-TODAY)/864e5):null;
 function dlBadge(o){const n=daysLeft(o.deadline);
- if(n===null)return `<span class="dl">${esc(o.deadline_note||"Open")}</span>`;
+ if(n===null)return `<span class="dl">${esc((o.iyn?(o.deadline_note||"").replace(/^Virtual · /,""):o.deadline_note)||"Open").replace(/^./,c=>c.toUpperCase())}</span>`; /* these cards already carry a Virtual tag */
  if(n<0)return `<span class="dl closed">Closed ${esc(fmtD(o.deadline))}</span>`;
  if(n===0)return `<span class="dl soon">Closes today</span>`;
  return `<span class="dl${n<=21?" soon":""}">${n<=60?`Closes in ${n} day${n===1?"":"s"}`:`Closes ${esc(fmtD(o.deadline))}`}</span>`}
@@ -1229,7 +1228,7 @@ function oppTeaser(o){
   <span class="lockline">${IC.lock} Join free to see details and apply</span></a>`;
 }
 function vOppWall(o){
- return `<div class="card wall">${IC.lock.replace('<svg','<svg style="width:36px;height:36px;color:var(--teal)"')}
+ return `<div class="card wall">${IC.lock.replace('<svg','<svg style="width:36px;height:36px;color:var(--tealt)"')}
   ${o?`<p class="kick" style="margin-top:12px">${o.iyn?"Island Youth Network · Virtual":esc(o.kind)}</p><h2 style="margin-top:4px">${esc(o.title)}</h2>`:`<h2 style="margin-top:12px">Opportunities are for members</h2>`}
   <p class="mute" style="margin-top:8px;max-width:46ch">${C.pending?"Your account is waiting for approval from the Island Youth Network team. You'll see every opportunity, with details and how to apply, once you're approved.":"Join the Island Youth Network free to see the details, save opportunities and get deadline reminders."}</p>
   ${C.pending?"":`<div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap"><a class="btn sun" href="#join">Join the network, it's free</a><a class="btn" href="#signin">Sign in</a></div>`}
@@ -1243,7 +1242,7 @@ function vOppsVisitor(id){
  return `<div class="ph"><div><span class="kick">Grants and opportunities</span><h1 style="margin-top:6px">Opportunities</h1><p>Virtual delegations and team roles with the Island Youth Network, plus grants, exchanges, fellowships and awards for young islanders.</p></div></div>
   ${dgStrip()}${iyn.length?`<h2 class="sec-h" style="margin-bottom:12px">With the Island Youth Network</h2><div class="opps">${iyn.map(oppTeaser).join("")}</div>`:""}
   ${rest.length?`<h2 class="sec-h" style="margin:24px 0 12px">A taste of what members see</h2><div class="opps">${rest.map(oppTeaser).join("")}</div>`:""}
-  <div class="card wallcta">${IC.lock.replace('<svg','<svg style="width:28px;height:28px;color:var(--teal);flex:none"')}<div><b>${more?`${more} more ${more===1?"opportunity":"opportunities"} for members`:"More opportunities for members"}</b><p class="mute">${C.pending?"You'll see them all once the team approves your account.":"Join free to see them all, with deadlines, details and how to apply."}</p></div>${C.pending?"":`<a class="btn sun" href="#join">Join the network</a>`}</div>`;
+  <div class="card wallcta">${IC.lock.replace('<svg','<svg style="width:28px;height:28px;color:var(--tealt);flex:none"')}<div><b>${more?`${more} more ${more===1?"opportunity":"opportunities"} for members`:"More opportunities for members"}</b><p class="mute">${C.pending?"You'll see them all once the team approves your account.":"Join free to see them all, with deadlines, details and how to apply."}</p></div>${C.pending?"":`<a class="btn sun" href="#join">Join the network</a>`}</div>`;
 }
 const visibleOpps=()=>C.opps.filter(o=>!dgReplaced(o)&&(o.status==="published"||(isTeam()&&o.status==="pending")||(C.me&&o.submitted_by&&(o.submitted_by===C.me.id||o.submitted_by==="me")&&o.status==="pending")));
 const soonOpps=()=>visibleOpps().filter(o=>o.status==="published"&&o.deadline&&isOpen(o)).sort((a,b)=>a.deadline<b.deadline?-1:1);
@@ -1251,18 +1250,27 @@ const upcoming=()=>C.events.filter(e=>e.sample||(e.starts_on&&new Date(evLast(e)
 /* First steps for new members: three things to do, shown under the welcome on Home until all are done or it is hidden.
    A meeting is an event with a start time, so all-day island dates are never offered here. */
 const nextMeeting=()=>upcoming().find(e=>!e.sample&&e.starts_at&&new Date(e.starts_at).getTime()+36e5>Date.now());
-function firstSteps(){
- const u=C.me;if(!u||hideCheck)return"";
- const mt=nextMeeting(),going=mt&&C.rsvps.has(mt.id);
+let stepsOpen=null,stepsTimer=null; /* whose guide was seen unfinished in this visit: only they get the short "all set" */
+function stepsDone(){clearTimeout(stepsTimer);stepsTimer=stepsOpen=null;if(C.me&&!P("first-steps").quiz_done)B.progress("first-steps",{lessons:[],quiz_done:true}).catch(()=>{})}
+function stepList(){
+ const u=C.me,mt=nextMeeting(),going=mt&&C.rsvps.has(mt.id);
  const st=[
   [!!(u.avatar_path||photoOf(u.id)||(u.bio||"").trim()),"Fill in your profile","Add a photo, or a line about yourself, so people know who they're talking to.",`<a class="btn sm" href="#profile">Open my profile</a>`],
   [allMsgs().some(m=>m.mine&&m.channel_id==="general"),"Say hello","Tell the network which island you're from and what you care about. We'll start the message for you.",`<button class="btn sm" data-intro="1">Write my hello</button>`]];
  if(mt||C.rsvps.size)st.push([going||C.rsvps.size>0,"Join the next meeting",mt?`${esc(mt.title)}, ${esc(h_evWhen(mt))}.`:"You've joined one already.",mt?`<button class="btn sm" data-rsvp="${esc(mt.id)}">I'm going</button>`:""]);
- const done=st.filter(x=>x[0]).length,all=done===st.length,now=st.findIndex(x=>!x[0]);
- return `<section class="card fsteps" aria-labelledby="fs-h"><div class="fs-top"><div><span class="kick">First steps</span><h2 id="fs-h">${all?"You're all set":["Three","Two"][3-st.length]+" things to do first"}</h2></div><button class="linkbtn" data-hidecheck="1">${all?"Close":"Hide"}</button></div>
+ return st}
+/* finished once = gone for good, on every device: kept with the member's progress */
+const firstStepsLeft=()=>!P("first-steps").quiz_done&&stepList().some(x=>!x[0]);
+function firstSteps(){
+ const u=C.me;if(!u||P("first-steps").quiz_done)return"";
+ const st=stepList(),done=st.filter(x=>x[0]).length,all=done===st.length,now=st.findIndex(x=>!x[0]);
+ if(all){if(stepsOpen!==u.id||hideCheck){stepsDone();return""}
+  if(!stepsTimer)stepsTimer=setTimeout(()=>{stepsDone();const el=document.querySelector(".fsteps");if(el)el.remove()},8000);
+  return `<section class="card fsteps" role="status"><span class="kick">First steps</span><h2>You're all set</h2><p class="mute">That's everything. Enjoy the network.</p></section>`}
+ if(hideCheck)return"";stepsOpen=u.id;
+ return `<section class="card fsteps" aria-labelledby="fs-h"><div class="fs-top"><div><span class="kick">First steps</span><h2 id="fs-h">${["Three","Two"][3-st.length]} things to do first</h2></div><button class="linkbtn" data-hidecheck="1">Hide</button></div>
  <div class="prog" role="progressbar" aria-label="First steps done" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${st.length}"><i style="width:${Math.round(done/st.length*100)}%"></i></div>
- <ol>${st.map((x,i)=>`<li class="${x[0]?"done":i===now?"now":""}"><i aria-hidden="true">${x[0]?"✓":i+1}</i><div><h3>${x[1]}${x[0]?'<span class="sr"> (done)</span>':""}</h3><p class="mute">${x[2]}</p>${x[0]?"":x[3].replace('btn sm"',i===now?'btn sm sun"':'btn sm"')}</div></li>`).join("")}</ol>
- ${all?`<p class="fs-more">Where next? <a href="#learn">Watch a talk</a> <a href="#opportunities">Find an opportunity</a> <a href="#community-members">Meet the members</a></p>`:""}</section>`;
+ <ol>${st.map((x,i)=>`<li class="${x[0]?"done":i===now?"now":""}"><i aria-hidden="true">${x[0]?"✓":i+1}</i><div><h3>${x[1]}${x[0]?'<span class="sr"> (done)</span>':""}</h3><p class="mute">${x[2]}</p>${x[0]?"":x[3].replace('btn sm"',i===now?'btn sm sun"':'btn sm"')}</div></li>`).join("")}</ol></section>`;
 }
 function checklist(){const u=C.me;if(!u)return[];const mine=allMsgs().some(m=>m.mine&&m.channel_id==="general");
  return [["Create your account",true,"#profile"],["Add a line about yourself",!!(u.bio||"").trim(),"#profile"],["Join the members list",!!u.in_directory,"#profile"],["Say hello in # General",mine,"#community-general"],["Watch a talk",C.talks.some(watched),"#learn"],["Save an opportunity",C.saved.size>0,"#opportunities"],["Finish a course",MODULES.some(m=>modPct(m)===100),"#learn-courses"]]}
@@ -1344,7 +1352,7 @@ function h_vLesson(){
 
 /* ---- the live conversation ---- */
 function h_feedItems(){
- const chans=chanList().filter(c=>c.id!=="announcements");
+ const chans=chanList().filter(c=>c.id!=="announcements"&&!c.private);
  return chans.flatMap(c=>msgsIn(c.id).map(m=>({...m,ch:c}))).filter(m=>!m.removed).sort((a,b)=>a.created_at<b.created_at?1:-1).slice(0,6);
 }
 function feedHTML(){
@@ -1354,7 +1362,7 @@ function feedHTML(){
   :`<div class="h-empty"><b>It's quiet here. Be the first.</b><p>Introduce yourself, ask a question, or share something about your island.</p><button class="btn sm" data-hstarter="Dia daoibh! I'm ${esc(C.me.name.split(" ")[0])} from ${esc(C.me.island)}. ">Introduce yourself</button></div>`}`;
 }
 function h_vCommunity(){
- const s=H.stats,chans=chanList().filter(c=>!c.team_only||isTeam());
+ const s=H.stats,chans=chanList().filter(c=>!c.private&&(!c.team_only||isTeam()));
  return `<section class="h-comm h-surface" aria-labelledby="h-comm-h">
   <div class="h-head"><div><p class="h-eyebrow">Community</p><h2 id="h-comm-h" class="h-h2">The conversation</h2></div><a class="h-more" href="#community">Open community</a></div>
   ${s&&s.messages_7d?`<p class="h-pulse"><span aria-hidden="true"></span>${s.messages_7d} message${s.messages_7d===1?"":"s"} from ${s.voices_7d} member${s.voices_7d===1?"":"s"} this week</p>`:""}
@@ -1502,7 +1510,7 @@ function evDates(e){
  return `${same?a.getDate():a.toLocaleDateString("en-IE",{day:"numeric",month:"long"})} to ${fmtD(e.ends_on)}`;
 }
 function h_evWhen(e){
- if(e.starts_at){const d=new Date(e.starts_at);return d.toLocaleString(undefined,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZoneName:"short"})}
+ if(e.starts_at){const d=new Date(e.starts_at);return d.toLocaleString("en-IE",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZoneName:"short"}).replace(/GMT[+]0$/,"GMT")}
  return e.starts_on?evDates(e):"Date to be announced";
 }
 function h_vEvents(){
@@ -1631,7 +1639,7 @@ function vHome(){
  if(!C.me)return vLanding().replace(/<button class="linkbtn h-look" id="guest">Look around first<\/button>/,"");
  const u=C.me,first=esc(u.name.split(" ")[0]);
  const next=upcoming()[0],talk=C.talks.find(t=>!watched(t))||C.talks[0],opp=soonOpps()[0];
- const feed=chanList().filter(c=>c.id!=="announcements").flatMap(c=>msgsIn(c.id).map(m=>({...m,ch:c}))).filter(m=>!m.removed).sort((a,b)=>a.created_at<b.created_at?1:-1).slice(0,6);
+ const feed=chanList().filter(c=>c.id!=="announcements"&&!c.private).flatMap(c=>msgsIn(c.id).map(m=>({...m,ch:c}))).filter(m=>!m.removed).sort((a,b)=>a.created_at<b.created_at?1:-1).slice(0,6);
  const ann=msgsIn("announcements").filter(m=>!m.removed).slice(-2).reverse();
  const badges=MODULES.filter(m=>modPct(m)===100).length+C.talks.filter(watched).length;
  let cd="";if(next&&next.starts_on&&daysLeft(next.starts_on)>=0){const n=daysLeft(next.starts_on);cd=`<div class="count"><span><b>${n}</b><small>days</small></span></div>`}
@@ -1724,7 +1732,7 @@ function vOpps(id){
 }
 let curChan="announcements",commTab="channels",MF={q:"",region:"All"},pickFor=null;
 function rxBar(m){
- if(!C.me||m.removed)return"";const r=C.rx[m.id]||{},me=myId();
+ if(!C.me||m.removed||(C.channels.find(c=>c.id===m.channel_id)||{}).private)return"";const r=C.rx[m.id]||{},me=myId();
  const has=Object.entries(r).filter(([,u])=>u.length).map(([e,u])=>`<button class="rx" data-rx="${esc(m.id)}|${e}" aria-pressed="${u.includes(me)}" aria-label="${e} ${u.length}">${e} ${u.length}</button>`).join("");
  const pick=pickFor===String(m.id)?`<span class="picker">${EMOJI.map(e=>`<button data-rx="${esc(m.id)}|${e}" aria-label="React ${e}">${e}</button>`).join("")}</span>`:(canPost()?`<button class="rx add" data-pick="${esc(m.id)}" aria-label="Add a reaction">☺ +</button>`:"");
  return has+pick}
@@ -1738,22 +1746,22 @@ function composer(ch,ph,teamOnly){
  if(!C.me)return `<div class="lockmsg"><a href="#join">Join the network</a> or <a href="#signin">sign in</a> to take part.</div>`;
  
  if(teamOnly&&!isTeam())return `<div class="lockmsg">Only the Island Youth Network team posts here. Reply in <a href="#community-general"># General</a>.</div>`;
- return `<form class="compose" id="compose" data-room="${esc(ch)}"><label class="sr" for="ctext">${esc(ph)}</label><textarea id="ctext" rows="1" placeholder="${esc(ph)}" maxlength="1000"></textarea><button class="btn pri" type="submit">Send</button>${isTeam()?`<label class="asteam"><input type="checkbox" id="c-asteam"${ch==="announcements"?" checked":""}> Post as the Island Youth Network team <span class="mute">(untick to post as ${esc(C.me.name.split(" ")[0])})</span></label>`:""}</form>`}
+ return `<form class="compose" id="compose" data-room="${esc(ch)}"><label class="sr" for="ctext">${esc(ph)}</label><textarea id="ctext" rows="1" placeholder="${esc(ph)}" maxlength="1000"></textarea><button class="btn pri" type="submit">Send</button>${isTeam()&&!(C.channels.find(c=>c.id===ch)||{}).private?`<label class="asteam"><input type="checkbox" id="c-asteam"${ch==="announcements"?" checked":""}> Post as the Island Youth Network team <span class="mute">(untick to post as ${esc(C.me.name.split(" ")[0])})</span></label>`:""}</form>`}
 function vCommunity(c){
  const head=sub=>`${demoBanner()}<div class="ph"><div><span class="kick">Community</span><h1 style="margin-top:6px">Talk to the network</h1><p>Young islanders from around the world, in channels moderated by the Island Youth Network team. <a href="#" data-guide="1">Community guidelines</a></p></div><div class="seg" role="group" aria-label="Community view"><a href="#community-${esc(curChan)}" aria-current="${sub==="channels"?"page":"false"}">Channels</a><a href="#community-members" aria-current="${sub==="members"?"page":"false"}">Members</a></div></div>`;
- if(!C.me&&LIVE)return head("channels")+`<div class="card" style="text-align:center;padding:40px 20px">${IC.lock.replace('<svg','<svg style="width:36px;height:36px;color:var(--teal)"')}<h2 style="margin-top:10px">Members only</h2><p class="mute" style="margin-top:6px">${C.pending?waitText():"Join the network free to read and take part in the conversation."}</p><div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap">${C.pending?waitBtn("pri"):`<a class="btn sun" href="#join">Join the network</a><a class="btn" href="#signin">Sign in</a>`}</div></div>`;
+ if(!C.me&&LIVE)return head("channels")+`<div class="card" style="text-align:center;padding:40px 20px">${IC.lock.replace('<svg','<svg style="width:36px;height:36px;color:var(--tealt)"')}<h2 style="margin-top:10px">Members only</h2><p class="mute" style="margin-top:6px">${C.pending?waitText():"Join the network free to read and take part in the conversation."}</p><div style="display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap">${C.pending?waitBtn("pri"):`<a class="btn sun" href="#join">Join the network</a><a class="btn" href="#signin">Sign in</a>`}</div></div>`;
  if(c==="members"){commTab="members";
   let ms=C.members.filter(m=>(MF.region==="All"||m.region===MF.region)&&(!MF.q||[m.name,m.island,m.region,m.bio,(m.interests||[]).join(" ")].join(" ").toLowerCase().includes(MF.q.toLowerCase())));
   return head("members")+`<div class="frow" style="margin-bottom:16px"><label class="sr" for="mq">Search members</label><input type="search" id="mq" placeholder="Search by name, island or interest" value="${esc(MF.q)}" style="flex:1 1 240px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:46px"><label class="sr" for="mreg">Region</label><select id="mreg" style="padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:46px"><option value="All">All regions</option>${REGIONS.map(r=>`<option${MF.region===r?" selected":""}>${r}</option>`).join("")}</select></div>
   <p class="mute" style="margin-bottom:14px">Members who chose to appear here. To connect, say hello in <a href="#community-general"># General</a>: there are no private messages, to keep everyone safe. ${C.me&&!C.me.in_directory?`<a href="#profile">Add yourself.</a>`:""}</p>
   <div class="members">${ms.map(m=>`<div class="card mem"><div class="hd">${av(m.name,"",false,m.id)}<div><b>${esc(m.name)}</b><p class="mute">${esc(m.island)}${m.region?` · ${esc(m.region)}`:""}</p></div></div>${m.bio?`<p style="font-size:.93rem;color:var(--ink2)">${esc(m.bio)}</p>`:""}<div class="chips">${(m.interests||[]).map(i=>`<span class="tag">${esc(i)}</span>`).join("")}</div>${C.me&&m.id!==myId()&&canPost()?`<button class="btn sm" data-hello="${esc(m.name)}">Say hello in # General</button>`:""}</div>`).join("")||`<p class="empty">No members match.</p>`}</div>`}
  if(c)curChan=c;commTab="channels";
- const ch=chanList().find(x=>x.id===curChan)||chanList()[0];if(!ch)return head("channels")+`<p class="empty">Loading channels…</p>`;
+ const ch=chanList().find(x=>x.id===curChan)||chanList().find(x=>!x.private);if(!ch)return head("channels")+`<p class="empty">Loading channels…</p>`;
  curChan=ch.id;seen[ch.id]=msgsIn(ch.id).length;store.set("iyn-seen",seen);
  const grp=(t,f)=>`<h3>${t}</h3>${chanList().filter(f).map(x=>`<button data-chan="${esc(x.id)}" aria-current="${x.id===ch.id}"><span># ${esc(x.name)}</span>${unreadIn(x.id)?`<span class="n">${unreadIn(x.id)}</span>`:""}</button>`).join("")}`;
  return head("channels")+`<div class="chanpick"><label class="sr" for="cpick">Channel</label><select id="cpick">${chanList().map(x=>`<option value="${esc(x.id)}"${x.id===ch.id?" selected":""}># ${esc(x.name)}${unreadIn(x.id)?` (${unreadIn(x.id)} new)`:""}</option>`).join("")}</select></div>
- <div class="chat"><nav class="chans" aria-label="Channels">${grp("Network",x=>!x.is_region)}${grp("Regions",x=>x.is_region)}</nav>
- <section class="room" aria-label="${esc(ch.name)}"><div class="room-h"><div><b># ${esc(ch.name)}</b><div class="mute" style="font-size:.84rem">${esc(ch.description)}</div></div>${ch.team_only?'<span class="tag">Team posts only</span>':""}</div>
+ <div class="chat"><nav class="chans" aria-label="Channels">${chanList().some(x=>x.private)?grp("Private",x=>x.private):""}${grp("Network",x=>!x.is_region&&!x.private)}${grp("Regions",x=>x.is_region)}</nav>
+ <section class="room" aria-label="${esc(ch.name)}"><div class="room-h"><div><b># ${esc(ch.name)}</b><div class="mute" style="font-size:.84rem">${esc(ch.description)}</div></div>${ch.team_only?'<span class="tag">Team posts only</span>':ch.private?'<span class="tag">Private</span>':""}</div>
  <div class="msgs" id="msgs" data-room="${esc(ch.id)}" aria-live="polite">${msgList(ch.id)}</div>${composer(ch.id,"Message # "+ch.name,ch.team_only)}</section></div>`;
 }
 let evMore=false;
@@ -1777,10 +1785,10 @@ function vSearch(q){
  const sec=(t,arr,f)=>arr.length?`<h2>${t} <span class="mute">(${arr.length})</span></h2>${arr.slice(0,6).map(f).join("")}`:"";
  const total=T.length+M.length+O.length+E.length+U.length;
  return `<div class="ph"><div><span class="kick">Search</span><h1 style="margin-top:6px">Results for “${esc(q)}”</h1><p>${total} result${total===1?"":"s"}</p></div></div><div class="sres">
-  ${sec("Talks",T,t=>`<a class="row" href="#talk-${esc(t.id)}">${IC.talk.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--teal)"')}<span><b>${esc(t.title)}</b><br><span class="mute">${esc(t.speaker)}</span></span></a>`)}
-  ${sec("Courses",M,m=>`<a class="row" href="#learn-${m.id}">${IC.learn.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--teal)"')}<span><b>${esc(m.t)}</b><br><span class="mute">${esc(m.s)}</span></span></a>`)}
-  ${sec("Opportunities",O,o=>`<a class="row" href="#opportunities-${esc(o.id)}">${IC.star.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--teal)"')}<span><b>${esc(o.title)}</b><br><span class="mute">${esc(o.org)}</span></span></a>`)}
-  ${sec("Events",E,e=>`<a class="row" href="#events">${IC.events.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--teal)"')}<span><b>${esc(e.title)}</b><br><span class="mute">${esc(e.place)}</span></span></a>`)}
+  ${sec("Talks",T,t=>`<a class="row" href="#talk-${esc(t.id)}">${IC.talk.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--tealt)"')}<span><b>${esc(t.title)}</b><br><span class="mute">${esc(t.speaker)}</span></span></a>`)}
+  ${sec("Courses",M,m=>`<a class="row" href="#learn-${m.id}">${IC.learn.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--tealt)"')}<span><b>${esc(m.t)}</b><br><span class="mute">${esc(m.s)}</span></span></a>`)}
+  ${sec("Opportunities",O,o=>`<a class="row" href="#opportunities-${esc(o.id)}">${IC.star.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--tealt)"')}<span><b>${esc(o.title)}</b><br><span class="mute">${esc(o.org)}</span></span></a>`)}
+  ${sec("Events",E,e=>`<a class="row" href="#events">${IC.events.replace('<svg','<svg style="width:22px;height:22px;flex:none;color:var(--tealt)"')}<span><b>${esc(e.title)}</b><br><span class="mute">${esc(e.place)}</span></span></a>`)}
   ${sec("Members",U,m=>`<a class="row" href="#community-members">${av(m.name,"sm",false,m.id)}<span><b>${esc(m.name)}</b><br><span class="mute">${esc(m.island)}</span></span></a>`)}
   ${total?"":`<p class="empty">Nothing found. Try another word.</p>`}</div>`;
 }
@@ -1800,7 +1808,7 @@ function vProfile(){
  <div><div class="card"><h2 style="font-size:1.2rem">Badges</h2><div class="badges" style="margin-top:12px">${[...MODULES.map(m=>[m.t,modPct(m)===100]),...C.talks.map(t=>[t.title.replace(/^Sample talk: /,""),watched(t)])].map(b=>`<span class="badge${b[1]?"":" off"}"><i>${b[1]?"★":"·"}</i>${esc(b[0])}</span>`).join("")}</div></div>
   <div class="card" style="margin-top:16px"><h2 style="font-size:1.2rem">Account</h2><dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0 0;font-size:.95rem"><dt class="mute">Email</dt><dd style="margin:0">${esc(u.email||"")}</dd><dt class="mute">Age</dt><dd style="margin:0">${esc(u.age_band)}</dd></dl>
   <label class="ck" style="margin-top:14px"><input type="checkbox" id="notif"${store.get("iyn-notify",false)?" checked":""}><span>Notify me about new messages while the app is open in the background.</span></label>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn sm" data-guide="1">Community guidelines</button>${hideCheck?`<button class="btn sm" data-showsteps="1">Show first steps</button>`:""}<button class="btn sm" data-mydata="1">See my data</button><a class="btn sm" href="#privacy">Privacy notice</a><button class="btn sm" data-signout="1">Sign out</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn sm" data-guide="1">Community guidelines</button>${hideCheck&&firstStepsLeft()?`<button class="btn sm" data-showsteps="1">Show first steps</button>`:""}<button class="btn sm" data-mydata="1">See my data</button><a class="btn sm" href="#privacy">Privacy notice</a><button class="btn sm" data-signout="1">Sign out</button></div>
   ${LIVE?"":`<label class="ck" style="margin-top:18px"><input type="checkbox" id="teamtog"${isTeam()?" checked":""}><span><b>Try the team view (demo)</b><br><span class="mute">See what Oileán staff can do. In the live app this is set in the database.</span></span></label>`}</div></div></div>
  ${isTeam()?vTeam():""}`;
 }
@@ -1816,8 +1824,8 @@ function vTeam(){
  <div class="grid2" style="margin-top:18px"><div class="card"><h3 style="font-size:1.08rem">Talks</h3><p class="mute">${C.talks.length} in the library${C.talks.some(t=>t.sample)?", including samples to replace":""}.</p><button class="btn sun" data-talkedit="new" style="margin-top:10px">${IC.plus} Add a talk</button></div>
  <div class="card"><h3 style="font-size:1.08rem">Opportunities</h3>${pend.length?`<p class="mute">${pend.length} suggestion${pend.length===1?"":"s"} waiting. They appear at the top of Opportunities with Publish buttons.</p><a class="btn sm" href="#opportunities" style="margin-top:8px">Review</a>`:`<p class="mute">No suggestions waiting.</p>`}<button class="btn pri" data-suggest="1" style="margin-top:10px">Add an opportunity</button></div></div>`;
 }
-function vPrivacy(){return `<div class="ph"><div><h1>Privacy notice</h1><p>Last updated 31 December 2026</p></div></div><div class="card" style="max-width:760px"><p style="margin-top:10px">This notice explains what the Island Youth Network keeps about you, why, and how to see or delete it.</p><p style="margin-top:10px">The network is run by <b>Oileán Leaders Programme CLG</b>, 2 Beacon Hill, Nerano Road, Dalkey, Dublin, Ireland, which is responsible for your data. Questions or requests: <a href="mailto:adam@oilean.ie">adam@oilean.ie</a>.</p><h2 style="font-size:1.2rem;margin-top:26px">What we collect</h2><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Name, email, password, island, country, region, age group, interests and why you want to join</b><p class="mute" style="margin-top:4px">When: you sign up. Why: to create your account and check that the network is right for you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Photo and a short text about you, if you add them</b><p class="mute" style="margin-top:4px">When: you edit your profile. Why: so other members can get to know you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Messages, reactions and reports</b><p class="mute" style="margin-top:4px">When: you take part in the community. Why: to run the community and keep it safe.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Events, saved opportunities, course progress and game results</b><p class="mute" style="margin-top:4px">When: you use the site. Why: to show you your own activity.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Applications, documents, travel details, access or dietary needs and an emergency contact</b><p class="mute" style="margin-top:4px">When: you apply for or join a delegation. Why: to choose delegates and organise the trip safely.</p></div><p style="margin-top:10px">We can't see your password. The network is for people aged 18 and over.</p><h2 style="font-size:1.2rem;margin-top:26px">Who can see it</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Other members</b> see your name, island, photo and messages. You appear in the members list only if you choose to.</li><li><b>The Island Youth Network team</b> sees your profile, email and reason for joining, any reports and your delegation details.</li><li><b>Visitors who aren't signed in</b> can't see members' details or messages.</li></ul><p style="margin-top:10px">We don't sell your data or use it for advertising.</p><h2 style="font-size:1.2rem;margin-top:26px">Services we use</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Supabase</b> stores accounts and content, in Ireland.</li><li><b>Titan</b> sends and receives our email.</li><li><b>GitHub</b> hosts the website.</li><li><b>jsDelivr and Google Fonts</b> deliver parts of the page, so they receive your internet (IP) address when you visit.</li></ul><p style="margin-top:10px">Some of these companies may handle data outside the EU. Where they do, we rely on the safeguards that EU law requires.</p><h2 style="font-size:1.2rem;margin-top:26px">Visits and cookies</h2><p style="margin-top:10px">We count visits anonymously: which sections are opened, for how long, the site you came from, and whether you used a phone or a computer. This isn't linked to your account, and we delete it after about 13 months.</p><p style="margin-top:10px">We don't use advertising or tracking cookies. Your browser stores what it needs to keep you signed in and remember your settings.</p><h2 style="font-size:1.2rem;margin-top:26px">Our legal reasons</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Running your account:</b> we need your details to provide the network you asked to join.</li><li><b>Safety and visit counts:</b> we have a legitimate interest in keeping the community safe and improving the site.</li><li><b>Optional details, such as your photo or access needs:</b> you choose whether to give them, and you can withdraw them.</li></ul><h2 style="font-size:1.2rem;margin-top:26px">How long we keep it</h2><p style="margin-top:10px">We keep your account until you delete it. Deleting it removes your profile, messages and activity from the site straight away. Emails we've already received about your account may stay in our mailbox until we clear them.</p><p style="margin-top:10px">We delete delegation applications, documents and travel details after each delegation.</p><h2 style="font-size:1.2rem;margin-top:26px">Your rights</h2><p style="margin-top:10px">You can see your data or delete your account at any time from your profile page. You can also ask us to correct it, send you a copy, limit how we use it, or stop using it. Email <a href="mailto:adam@oilean.ie">adam@oilean.ie</a> and we'll reply within one month.</p><p style="margin-top:10px">If you're unhappy with how we've handled your data, you can complain to Ireland's <a href="https://www.dataprotection.ie" target="_blank" rel="noopener">Data Protection Commission</a>.</p></div>`}
-function vNotFound(){return `<div class="ph"><div><h1>Page not found</h1><p><a href="#home">Go home</a></p></div></div>`}
+function vPrivacy(){return `<div class="ph"><div><h1>Privacy notice</h1><p>Last updated 31 December 2026</p></div></div><div class="card" style="max-width:760px"><p style="margin-top:10px">This notice explains what the Island Youth Network keeps about you, why, and how to see or delete it.</p><p style="margin-top:10px">The network is run by <b>Oileán Leaders Programme CLG</b>, 2 Beacon Hill, Nerano Road, Dalkey, Dublin, Ireland, which is responsible for your data. Questions or requests: <a href="mailto:adam@oilean.ie">adam@oilean.ie</a>.</p><h2 style="font-size:1.2rem;margin-top:26px">What we collect</h2><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Name, email, password, island, country, region, age group, interests and why you want to join</b><p class="mute" style="margin-top:4px">When: you sign up. Why: to create your account and check that the network is right for you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Photo and a short text about you, if you add them</b><p class="mute" style="margin-top:4px">When: you edit your profile. Why: so other members can get to know you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Messages, reactions and reports</b><p class="mute" style="margin-top:4px">When: you take part in the community. Why: to run the community and keep it safe.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Events, saved opportunities, course progress and game results</b><p class="mute" style="margin-top:4px">When: you use the site. Why: to show you your own activity.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Applications, documents, travel details, access or dietary needs and an emergency contact</b><p class="mute" style="margin-top:4px">When: you apply for or join a delegation. Why: to choose delegates and organise the trip safely.</p></div><p style="margin-top:10px">We can't see your password. The network is for people aged 18 and over.</p><h2 style="font-size:1.2rem;margin-top:26px">Who can see it</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Other members</b> see your name, island, photo and messages. Messages in a private channel are seen only by the people in it. You appear in the members list only if you choose to.</li><li><b>The Island Youth Network team</b> sees your profile, email and reason for joining, any reports and your delegation details.</li><li><b>Visitors who aren't signed in</b> can't see members' details or messages.</li></ul><p style="margin-top:10px">We don't sell your data or use it for advertising.</p><h2 style="font-size:1.2rem;margin-top:26px">Services we use</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Supabase</b> stores accounts and content, in Ireland.</li><li><b>Titan</b> sends and receives our email.</li><li><b>GitHub</b> hosts the website.</li><li><b>jsDelivr and Google Fonts</b> deliver parts of the page, so they receive your internet (IP) address when you visit.</li></ul><p style="margin-top:10px">Some of these companies may handle data outside the EU. Where they do, we rely on the safeguards that EU law requires.</p><h2 style="font-size:1.2rem;margin-top:26px">Visits and cookies</h2><p style="margin-top:10px">We count visits anonymously: which sections are opened, for how long, the site you came from, and whether you used a phone or a computer. This isn't linked to your account, and we delete it after about 13 months.</p><p style="margin-top:10px">We don't use advertising or tracking cookies. Your browser stores what it needs to keep you signed in and remember your settings.</p><h2 style="font-size:1.2rem;margin-top:26px">Our legal reasons</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Running your account:</b> we need your details to provide the network you asked to join.</li><li><b>Safety and visit counts:</b> we have a legitimate interest in keeping the community safe and improving the site.</li><li><b>Optional details, such as your photo or access needs:</b> you choose whether to give them, and you can withdraw them.</li></ul><h2 style="font-size:1.2rem;margin-top:26px">How long we keep it</h2><p style="margin-top:10px">We keep your account until you delete it. Deleting it removes your profile, messages and activity from the site straight away. Emails we've already received about your account may stay in our mailbox until we clear them.</p><p style="margin-top:10px">We delete delegation applications, documents and travel details after each delegation.</p><h2 style="font-size:1.2rem;margin-top:26px">Your rights</h2><p style="margin-top:10px">You can see your data or delete your account at any time from your profile page. You can also ask us to correct it, send you a copy, limit how we use it, or stop using it. Email <a href="mailto:adam@oilean.ie">adam@oilean.ie</a> and we'll reply within one month.</p><p style="margin-top:10px">If you're unhappy with how we've handled your data, you can complain to Ireland's <a href="https://www.dataprotection.ie" target="_blank" rel="noopener">Data Protection Commission</a>.</p></div>`}
+function vNotFound(){return `<div class="ph"><div><h1>Page not found</h1><p>That page may have moved, or the link may be incomplete.</p></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sun" href="#home">Go to the home page</a><a class="btn" href="#events">See events</a></div>`}
 
 /* ============ modals ============ */
 const openModal=h=>{$("mbox").innerHTML=h;$("modal").classList.add("on");const f=$("mbox").querySelector("input,textarea,select,button");if(f)f.focus()};
@@ -2235,14 +2243,14 @@ function dgApps(d,D){
  ${left!==null&&out>left?`<div class="banner"><span>You've marked ${out} people for an offer, but only ${left} place${left===1?" is":"s are"} left.</span></div>`:""}
  ${waiting?`<div class="banner"><span><b>${waiting} decision${waiting===1?"":"s"} not released yet.</b> Releasing shows each person their result in the app.</span><button class="btn sm sun" data-dg="release|${d.id}">Release decisions</button></div>`:""}
  <div class="chips" style="margin-bottom:14px">${[["all","All",live.length],...DG_STAGES.map(s=>[s[0],s[1],n(s[0])]),["withdrawn","Withdrawn",D.apps.length-live.length]].map(s=>`<button class="chip" data-dg="filter|${s[0]}" aria-pressed="${f===s[0]}">${s[1]} (${s[2]})</button>`).join("")}</div>
- ${list.length&&f!=="withdrawn"?`<p style="margin-bottom:12px"><button class="linkbtn" data-dg="emails|${d.id}">Copy these ${list.length} email address${list.length===1?"":"es"}</button></p>`:""}
+ ${list.length&&f!=="withdrawn"?`<p style="margin-bottom:12px"><button class="linkbtn" data-dg="emails|${d.id}">${list.length===1?"Copy this email address":`Copy these ${list.length} email addresses`}</button></p>`:""}
  <div class="opps">${[...list].sort((a,b)=>(avg(b)||0)-(avg(a)||0)).map(a=>{const my=a.reviews.find(r=>r.reviewer_id===myId()),s=avg(a);return `<details class="card dgap" data-app="${a.id}"${DG.openApp===a.id?" open":""}><summary><div><b>${esc(a.name)}</b><span class="mute">${esc([a.island,a.country,a.age_band].filter(Boolean).join(" · "))}</span></div><div class="dga">${s?`<span class="tag">★ ${s.toFixed(1)}</span>`:""}<span class="tag${a.stage==="offer"?" ok":""}">${DG_STAGES.find(x=>x[0]===a.stage)[1]}</span>${a.response?`<span class="tag ${a.response==="accepted"?"ok":"sample"}">${a.response==="accepted"?"Accepted":"Turned down"}</span>`:a.outcome?`<span class="tag">Told: ${DG_OUT[a.outcome].toLowerCase()}</span>`:""}</div></summary>
   ${Object.entries(a.answers||{}).sort((x,y)=>dgQi(d,x[0])-dgQi(d,y[0])).map(q=>`<h4>${esc(q[0])}</h4><p class="dgt">${q[1]?esc(q[1]):'<span class="mute">No answer</span>'}</p>`).join("")}
   <p class="mute" style="margin-top:14px"><a href="mailto:${esc(a.email)}">${esc(a.email)}</a> · sent ${esc(fmtT(a.submitted_at))}</p>
   ${a.reviews.filter(r=>r.reviewer_id!==myId()).map(r=>`<p class="dgrev"><b>${esc(r.name)}</b>${r.score?` ★ ${r.score}`:""}${r.note?`: ${esc(r.note)}`:""}</p>`).join("")}
   ${a.status==="submitted"?`<div class="fld"><label for="ds-${a.id}">Decision</label><select id="ds-${a.id}" data-dgstage="${a.id}"${a.response?" disabled":""}>${DG_STAGES.map(x=>`<option value="${x[0]}"${x[0]===a.stage?" selected":""}>${x[1]}</option>`).join("")}</select></div>
   <form class="dgreview" data-app="${a.id}"><div class="fld"><label for="dr-${a.id}">Your score</label><select id="dr-${a.id}"><option value="">No score</option>${[5,4,3,2,1].map(x=>`<option value="${x}"${my&&my.score===x?" selected":""}>${x}${x===5?" (excellent)":x===1?" (weak)":""}</option>`).join("")}</select></div><div class="fld"><label for="dn-${a.id}">Your note, for the team only</label><textarea id="dn-${a.id}" rows="2" maxlength="2000">${esc(my&&my.note||"")}</textarea></div><button class="btn sm pri" type="submit" style="margin-top:10px">Save score and note</button></form>`:""}
-  <button class="linkbtn" data-dg="appdel|${a.id}" style="margin-top:14px;color:var(--coral)">Delete this application</button></details>`}).join("")||dgEmpty("No applications here.")}</div>`;
+  <button class="linkbtn" data-dg="appdel|${a.id}" style="margin-top:14px;color:var(--hot)">Delete this application</button></details>`}).join("")||dgEmpty("No applications here.")}</div>`;
 }
 const dgQi=(d,q)=>{const i=(d.questions||[]).findIndex(x=>x.q===q);return i<0?99:i};
 function dgPeople(d,D){

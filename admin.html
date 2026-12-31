@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--navy:#012e4f;--teal:#0a7189;--sun:#ffb547;--coral:#d9480f;--bg:#f2f5f7;--card:#fff;--ink:#0c2132;--ink2:#3a5468;--mute:#66798a;--line:#dde5ea;--tint:#e7f2f5;--ok:#1f8a5b}
+:root{color-scheme:light;--navy:#012e4f;--teal:#0a7189;--sun:#ffb547;--coral:#c23f0c;--bg:#f2f5f7;--card:#fff;--ink:#0c2132;--ink2:#3a5468;--mute:#566879;--line:#dde5ea;--tint:#e7f2f5;--ok:#17734b}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -26,10 +26,11 @@ button{cursor:pointer}
 .top b{font:700 1.05rem Archivo,sans-serif}
 .top small{display:block;color:#a9c6d4;font-size:.78rem}
 .top .r{margin-left:auto;display:flex;gap:6px}
-.top .r a,.top .r button{color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:9px;padding:7px 11px;font-size:.85rem;font-weight:600;text-decoration:none}
+.top .r a,.top .r button{white-space:nowrap;color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:9px;padding:7px 11px;font-size:.85rem;font-weight:600;text-decoration:none}
 .tabs{display:flex;gap:4px;overflow-x:auto;max-width:960px;margin:10px auto 0;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 @media(min-width:700px){.tabs{flex-wrap:wrap;row-gap:0}}
+@media(max-width:480px){.top .row{flex-wrap:wrap}.top .r{margin-left:0;width:100%}}
 @media(max-width:699px){.tabs{padding-right:36px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}}
 .tabs button{flex:none;border:0;background:none;color:#cfe3ec;padding:10px 12px;font-weight:600;border-bottom:3px solid transparent;font-size:.92rem}
 .tabs .cnt{display:inline-block;min-width:20px;padding:1px 6px;border-radius:10px;background:#c8401f;color:#fff;font-size:.78rem;text-align:center}
@@ -70,8 +71,8 @@ main{max-width:960px;margin:0 auto;padding:18px 14px 80px}
 .thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--tint);flex:none}
 .uploadrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .note{background:#fff8e8;border-radius:10px;padding:10px 12px;font-size:.88rem;color:#5c3d00;margin-bottom:14px}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
-.seg button{border:0;background:none;padding:8px 12px;font-weight:600;font-size:.88rem}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{white-space:nowrap;border:0;background:none;padding:8px 12px;font-weight:600;font-size:.88rem}
 .seg button[aria-pressed=true]{background:var(--navy);color:#fff}
 </style>
 </head>
@@ -169,6 +170,7 @@ async function load(key){
   const [o,d]=await Promise.all([q().eq("status","open").order("created_at",{ascending:false}),q().neq("status","open").order("created_at",{ascending:false}).limit(30)]);
   if(o.error)throw o.error;if(d.error)throw d.error;data.reports=o.data;data.reviewed=d.data;openReports=o.data.length;drawTabs();return}
  if(key==="members"){const [p]=await Promise.all([sb.from("profiles").select("*").order("created_at",{ascending:false})]);if(p.error)throw p.error;data.members=p.data;
+  const cp=await sb.from("channel_people").select("*").eq("channel_id","leadership").order("added_at",{ascending:true});data.lead=cp.data||[];
   const q=await sb.rpc("review_queue");data.queue=q.data||[];
   data.photos={};const paths=p.data.filter(m=>m.avatar_path).map(m=>m.avatar_path);
   if(paths.length){const {data:u}=await sb.storage.from("avatars").createSignedUrls(paths,3600);const by={};(u||[]).forEach(x=>{if(x.signedUrl)by[x.path]=x.signedUrl});p.data.forEach(m=>{if(by[m.avatar_path])data.photos[m.id]=by[m.avatar_path]})}
@@ -272,14 +274,22 @@ function vReports(){
 let mf=null;
 function vMembers(){
  const queue=data.queue||[],waiting=queue.filter(m=>m.status==="pending"),declined=queue.filter(m=>m.status==="declined"),auto=queue.filter(m=>m.status==="approved"&&m.auto_approved);
+ const lead=data.lead||[],inLead=id=>lead.some(x=>x.user_id===id),leads=lead.some(x=>x.user_id===me.id&&x.manager); /* only its manager can change who is in */
  if(!mf)mf=waiting.length?"waiting":"all";
- let rows=(data.members||[]).filter(m=>m.status==="approved"||m.role==="team");
+ let rows=(data.members||[]).filter(m=>m.status==="approved"||m.role==="team");const everyone=rows;
  if(mf==="team")rows=rows.filter(m=>m.role==="team");
- return `<div class="bar"><h1>Members</h1><span class="seg">${[["waiting","To approve ("+waiting.length+")"],["all","Members ("+rows.length+")"],["team","Team"]].concat(auto.length?[["auto","Auto-approved ("+auto.length+")"]]:[]).concat(declined.length?[["declined","Declined ("+declined.length+")"]]:[]).map(s=>`<button data-mf="${s[0]}" aria-pressed="${mf===s[0]}">${s[1]}</button>`).join("")}</span></div>
- ${mf==="waiting"||mf==="declined"||mf==="auto"?`<p class="note">${mf==="auto"?"These people were let in automatically in the last 30 days because their island is on the recognised list. Have a quick look, and decline anyone who doesn't look genuine: they lose access straight away.":"New accounts can't see the community, talks or members list until you approve them. Anyone whose island is on the recognised list is approved automatically once they confirm their email, so these are the ones the filter couldn't place. Check they're from an island community and 18 or over."}</p><div class="list">${(mf==="waiting"?waiting:mf==="auto"?auto:declined).length?(mf==="waiting"?waiting:mf==="auto"?auto:declined).map(a=>`<div class="item"><div class="txt"><b>${esc(a.name)}</b><span class="meta">${esc(a.island)}${a.country?", "+esc(a.country):""} · ${esc(a.region)} · ${esc(a.age_band)} · signed up ${esc(fmtD(a.created_at))}</span><div style="margin-top:4px">${a.island_check==="recognised"?'<span class="tag ok">Island recognised</span>':a.island_check==="mainland"?'<span class="tag warn">Mainland: please check</span>':'<span class="tag warn">Island not recognised: please check</span>'}${a.from_island?`<span class="tag">${a.from_island==="lives"?"Lives on the island":"From the island, lives elsewhere"}</span>`:""}</div><span class="meta">${esc(a.email)}${a.email_confirmed?"":' · <span class="tag warn">Email not confirmed yet</span>'}</span>${a.join_reason?`<p style="margin:8px 0 0;white-space:pre-wrap">“${esc(a.join_reason)}”</p>`:`<p class="meta" style="margin-top:6px">No reason given.</p>`}${(a.interests||[]).length?`<div style="margin-top:6px">${a.interests.map(i=>`<span class="tag">${esc(i)}</span>`).join("")}</div>`:""}</div>
+ return `<div class="bar"><h1>Members</h1><span class="seg">${[["waiting","To approve ("+waiting.length+")"],["all","Members ("+everyone.length+")"],["team","Team"]].concat(leads?[["lead","Leadership ("+lead.length+")"]]:[]).concat(auto.length?[["auto","Auto-approved ("+auto.length+")"]]:[]).concat(declined.length?[["declined","Declined ("+declined.length+")"]]:[]).map(s=>`<button data-mf="${s[0]}" aria-pressed="${mf===s[0]}">${s[1]}</button>`).join("")}</span></div>
+ ${mf==="lead"&&leads?vLead(everyone,lead,inLead):mf==="waiting"||mf==="declined"||mf==="auto"?`<p class="note">${mf==="auto"?"These people were let in automatically in the last 30 days because their island is on the recognised list. Have a quick look, and decline anyone who doesn't look genuine: they lose access straight away.":"New accounts can't see the community, talks or members list until you approve them. Anyone whose island is on the recognised list is approved automatically once they confirm their email, so these are the ones the filter couldn't place. Check they're from an island community and 18 or over."}</p><div class="list">${(mf==="waiting"?waiting:mf==="auto"?auto:declined).length?(mf==="waiting"?waiting:mf==="auto"?auto:declined).map(a=>`<div class="item"><div class="txt"><b>${esc(a.name)}</b><span class="meta">${esc(a.island)}${a.country?", "+esc(a.country):""} · ${esc(a.region)} · ${esc(a.age_band)} · signed up ${esc(fmtD(a.created_at))}</span><div style="margin-top:4px">${a.island_check==="recognised"?'<span class="tag ok">Island recognised</span>':a.island_check==="mainland"?'<span class="tag warn">Mainland: please check</span>':'<span class="tag warn">Island not recognised: please check</span>'}${a.from_island?`<span class="tag">${a.from_island==="lives"?"Lives on the island":"From the island, lives elsewhere"}</span>`:""}</div><span class="meta">${esc(a.email)}${a.email_confirmed?"":' · <span class="tag warn">Email not confirmed yet</span>'}</span>${a.join_reason?`<p style="margin:8px 0 0;white-space:pre-wrap">“${esc(a.join_reason)}”</p>`:`<p class="meta" style="margin-top:6px">No reason given.</p>`}${(a.interests||[]).length?`<div style="margin-top:6px">${a.interests.map(i=>`<span class="tag">${esc(i)}</span>`).join("")}</div>`:""}</div>
   <div class="acts">${a.status!=="approved"?`<button class="btn sm sun" data-approve="${a.id}|approved">Approve</button>`:""}${a.status!=="declined"?`<button class="btn sm danger" data-approve="${a.id}|declined">${a.status==="approved"?"Remove access":"Decline"}</button>`:""}</div></div>`).join(""):`<p class="empty">${mf==="waiting"?"No one is waiting for approval.":mf==="auto"?"No automatic approvals in the last 30 days.":"No declined accounts."}</p>`}</div>`:`
  <div class="list">${rows.length?rows.map(m=>`<div class="item">${data.photos[m.id]?`<img class="thumb" src="${esc(data.photos[m.id])}" alt="" style="border-radius:50%">`:""}<div class="txt"><b>${esc(m.name)}</b><span class="meta">${esc(m.island)} · ${esc(m.region)} · ${esc(m.age_band)} · joined ${esc(fmtD(m.created_at))}</span><div>${m.role==="team"?'<span class="tag ok">Team</span>':""}${m.in_directory?'<span class="tag">In members list</span>':""}</div></div>
   <div class="acts">${m.avatar_path?`<button class="btn sm danger" data-rmphoto="${m.id}|${esc(m.avatar_path)}">Remove photo</button>`:""}${m.id!==me.id?`<button class="btn sm" data-role="${m.id}|${m.role==="team"?"member":"team"}">${m.role==="team"?"Remove from team":"Make team member"}</button>`:""}</div></div>`).join(""):`<p class="empty">No one here.</p>`}</div>`}`;
+}
+function vLead(all,lead,inLead){
+ const free=all.filter(m=>!inLead(m.id)).sort((a,b)=>a.name.localeCompare(b.name));
+ return `<p class="note">These people can read and post in the private Leadership channel in the community. No one else can see that it exists, including the rest of the team. Someone you add can read earlier messages too.</p>
+ <form id="leadf" class="item" style="margin-bottom:12px"><div class="txt fld"><label for="lead-u" style="font-weight:700">Add someone to Leadership</label><select id="lead-u" required style="width:100%;margin-top:6px"><option value="">Choose a member</option>${free.map(m=>`<option value="${m.id}">${esc(m.name)} (${esc(m.island)})${m.role==="team"?", team":""}</option>`).join("")}</select></div><div class="acts"><button class="btn sun" type="submit">Add</button></div></form>
+ <div class="list">${lead.map(x=>{const m=all.find(y=>y.id===x.user_id)||{name:"Member",island:""};return `<div class="item"><div class="txt"><b>${esc(m.name)}</b><span class="meta">${esc(m.island)}${x.manager?" · chooses who is in Leadership":` · added ${esc(fmtD(x.added_at))}`}</span></div><div class="acts">${x.manager?"":`<button class="btn sm danger" data-unlead="${x.user_id}">Remove from Leadership</button>`}</div></div>`}).join("")}</div>
+ <p style="margin-top:14px"><a href="./index.html#community-leadership">Open the Leadership channel</a></p>`;
 }
 /* ---------- files ---------- */
 function vFiles(){
@@ -305,6 +315,7 @@ document.addEventListener("click",async e=>{
  if(el=g("delmsg")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.from("messages").delete().eq("id",el.dataset.delmsg);if(error)throw error},"Deleted");return}
  if(el=g("mf")){mf=el.dataset.mf;$("main").innerHTML=vMembers();return}
  if(el=g("approve")){const [id,st]=el.dataset.approve.split("|");if(st==="declined"&&!confirmed(el))return;run(async()=>{const {error}=await sb.from("profiles").update({status:st}).eq("id",id);if(error)throw error},st==="approved"?"Approved. They have full access now.":"Declined.");return}
+ if(el=g("unlead")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.from("channel_people").delete().eq("channel_id","leadership").eq("user_id",el.dataset.unlead);if(error)throw error},"Removed from Leadership");return}
  if(el=g("role")){if(!confirmed(el))return;const [id,role]=el.dataset.role.split("|");run(async()=>{const {error}=await sb.from("profiles").update({role}).eq("id",id);if(error)throw error},role==="team"?"Added to the team":"Removed from the team");return}
  if(el=g("rep")){const [rid,action,mid]=el.dataset.rep.split("|");run(async()=>{
   if(action!=="kept"){const {error}=await sb.from("messages").update({removed:action==="removed"}).eq("id",mid);if(error)throw error}
@@ -324,6 +335,7 @@ document.addEventListener("change",async e=>{
 document.addEventListener("submit",async e=>{
  e.preventDefault();const f=e.target;
  if(f.id==="lf"){$("lerr").textContent="";const {data:d,error}=await sb.auth.signInWithPassword({email:$("le").value.trim(),password:$("lp").value});if(error){$("lerr").textContent=friendly(error);return}await afterLogin(d.session);return}
+ if(f.id==="leadf"){const u=$("lead-u").value;if(!u)return;run(async()=>{const {error}=await sb.from("channel_people").insert({channel_id:"leadership",user_id:u});if(error)throw error},"Added. They can see the Leadership channel now.");return}
  if(f.id==="jf"){const url=$("jl").value.trim()||null;if(url&&!/^https:\/\//.test(url)){$("jerr").textContent="The link should start with https://";return}
   run(async()=>{const {error}=await sb.from("meeting_link").upsert({one:true,url,updated_at:new Date().toISOString()});if(error)throw error},url?"Saved. Members can see it on every meeting now.":"Joining link removed");return}
  if(f.id==="ef"){let row;try{row=readForm(tab)}catch(x){$("eerr").textContent=x.message;return}
