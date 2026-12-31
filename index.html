@@ -186,6 +186,11 @@ button{cursor:pointer}
 .stat span{font-size:.84rem;color:var(--mute)}
 
 /* ---------- home ---------- */
+.fsteps{margin-top:18px}.fs-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:12px}.fs-top h2{font-size:1.25rem;margin-top:6px}
+.fsteps ol{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.fsteps li{display:flex;gap:12px}.fsteps li i{width:30px;height:30px;border-radius:50%;border:2px solid var(--teal);color:var(--teal);display:grid;place-items:center;flex:none;font:700 .9rem/1 Figtree,sans-serif}
+.fsteps li.done i{background:var(--ok);border-color:var(--ok);color:light-dark(#fff,#0c2132)}.fsteps li h3{font-size:1.02rem;line-height:30px}.fsteps li p{font-size:.93rem;margin:2px 0 10px}
+.fs-more{margin-top:16px;display:flex;flex-wrap:wrap;gap:6px 16px}
 .check{display:grid;gap:4px;margin-top:14px}
 .check a,.check div{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;text-decoration:none;color:var(--ink);font-weight:600}
 .check a:hover{background:var(--card2)}
@@ -891,7 +896,7 @@ function thumbSVG(t,plain){const g=TOPIC_G[t.topic]||[["#012e4f","#0a7189"],["#0
 const C={photos:{},me:null,channels:[],msgs:{},events:[],counts:{},rsvps:new Set(),opps:[],saved:new Set(),prog:{},reports:[],awaiting:[],members:[],talks:[],teasers:false,rx:{},authView:null,loading:true,error:""};
 let L=store.get("iyn3",{me:null,msgs:[],rsvps:[],saved:[],prog:{},reports:[],opps:[],events:[],removed:[],talks:[],delTalks:[],rx:{}});
 const saveL=()=>store.set("iyn3",L);
-let seen=store.get("iyn-seen",{}),flagged=new Set(store.get("iyn-flagged",[])),guest=store.get("iyn-guest",false),hideCheck=store.get("iyn-hidecheck",false);
+let seen=store.get("iyn-seen",{}),flagged=new Set(store.get("iyn-flagged",[])),guest=store.get("iyn-guest",false),hideCheck=store.get("iyn-hidesteps",false);
 const isTeam=()=>!!(C.me&&C.me.role==="team");
 const canPost=()=>!!C.me;
 const chanList=()=>C.channels.filter(c=>(c.kind||"channel")==="channel");
@@ -1241,6 +1246,22 @@ function vOppsVisitor(id){
 const visibleOpps=()=>C.opps.filter(o=>!dgReplaced(o)&&(o.status==="published"||(isTeam()&&o.status==="pending")||(C.me&&o.submitted_by&&(o.submitted_by===C.me.id||o.submitted_by==="me")&&o.status==="pending")));
 const soonOpps=()=>visibleOpps().filter(o=>o.status==="published"&&o.deadline&&isOpen(o)).sort((a,b)=>a.deadline<b.deadline?-1:1);
 const upcoming=()=>C.events.filter(e=>e.sample||(e.starts_on&&new Date(e.starts_on+"T12:00:00")>=TODAY)).sort((a,b)=>(a.starts_on||"9")<(b.starts_on||"9")?-1:1);
+/* First steps for new members: three things to do, shown under the welcome on Home until all are done or it is hidden.
+   A meeting is an event with a start time, so all-day island dates are never offered here. */
+const nextMeeting=()=>upcoming().find(e=>!e.sample&&e.starts_at&&new Date(e.starts_at).getTime()+36e5>Date.now());
+function firstSteps(){
+ const u=C.me;if(!u||hideCheck)return"";
+ const mt=nextMeeting(),going=mt&&C.rsvps.has(mt.id);
+ const st=[
+  [!!(u.avatar_path||photoOf(u.id)||(u.bio||"").trim()),"Fill in your profile","Add a photo, or a line about yourself, so people know who they're talking to.",`<a class="btn sm" href="#profile">Open my profile</a>`],
+  [allMsgs().some(m=>m.mine&&m.channel_id==="general"),"Say hello","Tell the network which island you're from and what you care about. We'll start the message for you.",`<button class="btn sm" data-intro="1">Write my hello</button>`]];
+ if(mt||C.rsvps.size)st.push([going||C.rsvps.size>0,"Join the next meeting",mt?`${esc(mt.title)}, ${esc(h_evWhen(mt))}.`:"You've joined one already.",mt?`<button class="btn sm" data-rsvp="${esc(mt.id)}">I'm going</button>`:""]);
+ const done=st.filter(x=>x[0]).length,all=done===st.length,now=st.findIndex(x=>!x[0]);
+ return `<section class="card fsteps" aria-labelledby="fs-h"><div class="fs-top"><div><span class="kick">First steps</span><h2 id="fs-h">${all?"You're all set":["Three","Two"][3-st.length]+" things to do first"}</h2></div><button class="linkbtn" data-hidecheck="1">${all?"Close":"Hide"}</button></div>
+ <div class="prog" role="progressbar" aria-label="First steps done" aria-valuenow="${done}" aria-valuemin="0" aria-valuemax="${st.length}"><i style="width:${Math.round(done/st.length*100)}%"></i></div>
+ <ol>${st.map((x,i)=>`<li class="${x[0]?"done":i===now?"now":""}"><i aria-hidden="true">${x[0]?"✓":i+1}</i><div><h3>${x[1]}${x[0]?'<span class="sr"> (done)</span>':""}</h3><p class="mute">${x[2]}</p>${x[0]?"":x[3].replace('btn sm"',i===now?'btn sm sun"':'btn sm"')}</div></li>`).join("")}</ol>
+ ${all?`<p class="fs-more">Where next? <a href="#learn">Watch a talk</a> <a href="#opportunities">Find an opportunity</a> <a href="#community-members">Meet the members</a></p>`:""}</section>`;
+}
 function checklist(){const u=C.me;if(!u)return[];const mine=allMsgs().some(m=>m.mine&&m.channel_id==="general");
  return [["Create your account",true,"#profile"],["Add a line about yourself",!!(u.bio||"").trim(),"#profile"],["Join the members list",!!u.in_directory,"#profile"],["Say hello in # General",mine,"#community-general"],["Watch a talk",C.talks.some(watched),"#learn"],["Save an opportunity",C.saved.size>0,"#opportunities"],["Finish a course",MODULES.some(m=>modPct(m)===100),"#learn-courses"]]}
 
@@ -1596,7 +1617,6 @@ function vHome(){
  if(!C.me&&!guest)return vLanding();
  if(!C.me)return vLanding().replace(/<button class="linkbtn h-look" id="guest">Look around first<\/button>/,"");
  const u=C.me,first=esc(u.name.split(" ")[0]);
- const cl=checklist(),done=cl.filter(c=>c[1]).length;
  const next=upcoming()[0],talk=C.talks.find(t=>!watched(t))||C.talks[0],opp=soonOpps()[0];
  const feed=chanList().filter(c=>c.id!=="announcements").flatMap(c=>msgsIn(c.id).map(m=>({...m,ch:c}))).filter(m=>!m.removed).sort((a,b)=>a.created_at<b.created_at?1:-1).slice(0,6);
  const ann=msgsIn("announcements").filter(m=>!m.removed).slice(-2).reverse();
@@ -1606,10 +1626,9 @@ function vHome(){
  return `${demoBanner()}<section class="hero fadein"><span class="kick">${esc(u.island)}</span><h1 style="margin-top:8px">Fáilte, ${first}.</h1><p class="lead">${unreadAll()?`${unreadAll()} new message${unreadAll()===1?"":"s"} in the community since you last looked.`:"Here's what's happening across the network."}</p>
   <div class="pills"><div class="pill"><b>${badges}</b><span>badges earned</span></div><div class="pill"><b>${C.saved.size}</b><span>saved opportunities</span></div><div class="pill"><b>${C.rsvps.size}</b><span>events you're going to</span></div></div>
   <div class="acts"><a class="btn sun" href="#learn">${IC.play} Watch a talk</a><a class="btn ghost" href="#community">Open community</a></div></section>
+ ${firstSteps()}
  ${dgHome()?`<div style="margin-top:18px">${dgHome()}</div>`:""}
  
- ${done<cl.length&&!hideCheck?`<div class="card" style="margin-top:18px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><span class="kick">Getting started</span><h2 style="font-size:1.25rem;margin-top:6px">${done} of ${cl.length} done</h2></div><button class="linkbtn" data-hidecheck="1">Hide</button></div><div class="prog" style="margin-top:12px"><i style="width:${Math.round(done/cl.length*100)}%"></i></div>
-  <div class="check">${cl.map(c=>c[1]?`<div class="done"><i>✓</i><span>${c[0]}</span></div>`:`<a href="${c[2]}"><i></i><span>${c[0]}</span></a>`).join("")}</div></div>`:""}
  <div class="sec-h"><h2>This week</h2></div>
  <div class="week">
   ${next?`<a class="card wk" href="#events"><span class="kick">Next event</span><h3>${esc(next.title)}</h3><p class="mute">${next.starts_on?esc(fmtD(next.starts_on)):"Date to be announced"} · ${esc(next.place)}</p>${cd}${next.sample?'<span class="tag sample">Sample</span>':""}</a>`:`<div class="card wk"><span class="kick">Events</span><p class="mute">No events scheduled yet.</p></div>`}
@@ -1764,7 +1783,7 @@ function vProfile(){
  <div><div class="card"><h2 style="font-size:1.2rem">Badges</h2><div class="badges" style="margin-top:12px">${[...MODULES.map(m=>[m.t,modPct(m)===100]),...C.talks.map(t=>[t.title.replace(/^Sample talk: /,""),watched(t)])].map(b=>`<span class="badge${b[1]?"":" off"}"><i>${b[1]?"★":"·"}</i>${esc(b[0])}</span>`).join("")}</div></div>
   <div class="card" style="margin-top:16px"><h2 style="font-size:1.2rem">Account</h2><dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0 0;font-size:.95rem"><dt class="mute">Email</dt><dd style="margin:0">${esc(u.email||"")}</dd><dt class="mute">Age</dt><dd style="margin:0">${esc(u.age_band)}</dd></dl>
   <label class="ck" style="margin-top:14px"><input type="checkbox" id="notif"${store.get("iyn-notify",false)?" checked":""}><span>Notify me about new messages while the app is open in the background.</span></label>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn sm" data-guide="1">Community guidelines</button><button class="btn sm" data-mydata="1">See my data</button><a class="btn sm" href="#privacy">Privacy notice</a><button class="btn sm" data-signout="1">Sign out</button></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn sm" data-guide="1">Community guidelines</button>${hideCheck?`<button class="btn sm" data-showsteps="1">Show first steps</button>`:""}<button class="btn sm" data-mydata="1">See my data</button><a class="btn sm" href="#privacy">Privacy notice</a><button class="btn sm" data-signout="1">Sign out</button></div>
   ${LIVE?"":`<label class="ck" style="margin-top:18px"><input type="checkbox" id="teamtog"${isTeam()?" checked":""}><span><b>Try the team view (demo)</b><br><span class="mute">See what Oileán staff can do. In the live app this is set in the database.</span></span></label>`}</div></div></div>
  ${isTeam()?vTeam():""}`;
 }
@@ -2431,7 +2450,9 @@ document.addEventListener("click",async e=>{
  if(el=g("su")){su.step=+el.dataset.su;$("main").innerHTML=vJoin();return}
  if(el=g("int")){const i=el.dataset.int;su.d.interests=su.d.interests||[];su.d.interests=su.d.interests.includes(i)?su.d.interests.filter(x=>x!==i):[...su.d.interests,i];el.setAttribute("aria-pressed",su.d.interests.includes(i));return}
  if(el=g("pint")){el.setAttribute("aria-pressed",el.getAttribute("aria-pressed")!=="true");return}
- if(el=g("hidecheck")){hideCheck=true;store.set("iyn-hidecheck",true);rerender();return}
+ if(el=g("showsteps")){hideCheck=false;store.set("iyn-hidesteps",false);if(["","#home"].includes(location.hash))route();else location.hash="#home";return}
+ if(el=g("intro")){location.hash="#community-general";setTimeout(()=>{const t=$("ctext");if(t&&!t.value){t.value=`Hi everyone, I'm ${C.me.name.split(" ")[0]} from ${C.me.island}. `;t.focus()}},60);return}
+ if(el=g("hidecheck")){hideCheck=true;store.set("iyn-hidesteps",true);rerender();return}
  if(el=g("topic")){TF=el.dataset.topic;rerender();return}
  if(el=g("kind")){OF.kind=el.dataset.kind;rerender();return}
  if(el=g("show")){OF.show=el.dataset.show;rerender();return}
