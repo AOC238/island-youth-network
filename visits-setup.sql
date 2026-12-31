@@ -1,5 +1,5 @@
 -- Island Youth Network: anonymous visit counter.
--- Run once in Supabase > SQL Editor. Stores no names, accounts, IP addresses, search words or device details.
+-- Run once in Supabase > SQL Editor. Stores no names, accounts, IP addresses, or search words, and only "phone" or "computer" for the device.
 -- visit_id is a random number made fresh each time the site is opened. It is never saved on the visitor's device.
 
 create table if not exists public.site_visits (
