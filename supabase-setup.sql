@@ -2337,3 +2337,55 @@ create or replace view public.talk_teasers with (security_barrier) as
          pathway, pathway_step, created_at,
          substring(video_url from '^private:([A-Za-z0-9_.-]+)\.mp4$') as cover
   from public.talks where published;
+
+-- ===== Mini video courses (January 2027) =====
+-- A talk with a pathway is a video in the course of that name; a talk without one is a recording from a network meeting.
+-- This table holds each course's brief. Anyone can read it, so a shared link explains the course; the videos stay members-only.
+create table if not exists public.courses (
+  id text primary key check (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(id) <= 90),
+  title text not null unique check (char_length(title) between 1 and 80),
+  brief text not null default '' check (char_length(brief) <= 1500),
+  outcomes text[] not null default '{}',
+  sort integer not null default 0,
+  created_at timestamptz not null default now()
+);
+-- the web address is made from the first title and then stays the same, so shared links keep working
+create or replace function public.course_keep() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    new.id := coalesce(new.id, nullif(btrim(regexp_replace(translate(lower(new.title), 'áàâäãåéèêëíìîïóòôöõøúùûüçñ', 'aaaaaaeeeeiiiioooooouuuucn'), '[^a-z0-9]+', '-', 'g'), '-'), ''));
+  else
+    new.id := old.id;
+    if new.title <> old.title then update public.talks set pathway = new.title where pathway = old.title; end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.course_keep() from public, anon, authenticated;
+drop trigger if exists course_keep on public.courses;
+create trigger course_keep before insert or update on public.courses for each row execute function public.course_keep();
+alter table public.courses enable row level security;
+revoke all on public.courses from anon, authenticated;
+grant select on public.courses to anon, authenticated;
+grant insert, update, delete on public.courses to authenticated;
+drop policy if exists "anyone reads courses" on public.courses;
+drop policy if exists "team adds courses" on public.courses;
+drop policy if exists "team edits courses" on public.courses;
+drop policy if exists "team deletes courses" on public.courses;
+create policy "anyone reads courses" on public.courses for select to anon, authenticated using (true);
+create policy "team adds courses" on public.courses for insert to authenticated with check ((select public.is_team()));
+create policy "team edits courses" on public.courses for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+create policy "team deletes courses" on public.courses for delete to authenticated using ((select public.is_team()));
+
+alter table public.talks add column if not exists format text not null default 'Talk' check (format in ('Talk', 'Moderated conversation'));
+create or replace view public.talk_teasers with (security_barrier) as
+  select id, title, speaker, speaker_role, topic, duration_min, recorded_on, sample,
+         pathway, pathway_step, created_at,
+         substring(video_url from '^private:([A-Za-z0-9_.-]+)\.mp4$') as cover, format
+  from public.talks where published;
+
+insert into public.courses (title, brief, outcomes, sort) values
+ ('Understanding the United Nations', 'How the United Nations works, and how a small island can use it. Short videos take you from the UN Charter and its main organs to the campaign that brought climate change before the International Court of Justice, and on to turning a seat in the room into real influence.',
+  array['Name the six principal organs of the UN, and tell which of its decisions are binding','Connect a problem on your island to the institution able to act on it','Explain what the International Court of Justice''s climate opinion is, and what it is not','Choose a decision you want to affect, and follow it through to its budget and review'], 1),
+ ('Understanding Climate Governance', 'Who decides what on climate change, and where islands fit. Short videos explain why countries find it so hard to act together, what the Paris Agreement asks of them, how small island states helped win the 1.5 degree limit, and why good policies still stall.',
+  array['Compare how the UN Convention, Kyoto and Paris each tried to solve the problem','Tell a legal duty in the Paris Agreement from a national choice','Describe how island states helped put 1.5 degrees into the agreement','Ask the right questions about any climate measure meant to help your island'], 2)
+on conflict (title) do nothing;

@@ -191,3 +191,11 @@ no emails are sent automatically, so use "Copy these email addresses" to write t
 People who accept a place get the delegation's reading, documents, travel, sessions and reports.
 Files here are private, unlike the content manager's Files tab. 20 MB max each.
 Delete applications, travel details and documents when a delegation is over and you no longer need them.
+
+
+LEARN: COURSES AND TALKS
+------------------------
+Learn has two parts. Courses holds the mini video courses; each has its own page with a brief, what
+you'll learn, the list of videos and a Share button. Talks holds recordings from the meetings every two weeks.
+Content manager > Courses: the brief for each course. Content manager > Talks and videos: every video.
+Choose a course and it joins that course; choose None and it appears under Talks.
