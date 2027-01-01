@@ -225,6 +225,14 @@ a.talk:hover .thumb{transform:translateY(-3px)}
 .thumb .play span{width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.95);display:grid;place-items:center;color:var(--navy);box-shadow:0 6px 20px rgba(0,0,0,.25);transition:transform .2s}
 a.talk:hover .thumb .play span{transform:scale(1.08)}
 .thumb .play svg{width:22px;height:22px;margin-left:3px}
+.thumb .cov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb.hascov .play{place-items:start end;padding:10px}
+.thumb.hascov .play span{width:40px;height:40px}
+.thumb.hascov .play svg{width:16px;height:16px;margin-left:2px}
+.thumb.hascov .dur{bottom:auto;top:18px;right:58px}
+.series{margin-bottom:34px}
+.series .sec-h{margin-top:0}
+.series .sec-h span{font-size:.9rem;color:var(--mute)}
 .thumb .dur{position:absolute;right:10px;bottom:10px;background:rgba(1,20,35,.78);color:#fff;font-size:.76rem;font-weight:700;padding:3px 8px;border-radius:8px}
 .thumb .wd{position:absolute;left:10px;bottom:10px;background:#17734b;color:#fff;font-size:.74rem;font-weight:800;padding:3px 9px;border-radius:8px}
 .thumb .lock{position:absolute;inset:0;display:grid;place-items:center;background:rgba(1,25,42,.12);color:#fff;font-weight:700;text-align:center;gap:6px;align-content:center}
@@ -1028,7 +1036,7 @@ const Live={
    if(session){const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id);prof=p&&p[0]?{...p[0],email:session.user.email}:null;
     if(prof&&prof.status!=="approved"&&prof.role!=="team"){C.pending=prof;prof=null}}
    if(!session||!prof){C.me=null;C.join=null;C.msgs={};C.channels=[];C.rsvps=new Set();C.saved=new Set();C.prog={};C.reports=[];C.awaiting=[];C.rx={};C.members=[];C.photos={};
-    const {data:tt}=await sb.from("talk_teasers").select("*").order("recorded_on",{ascending:false});C.talks=tt||[];C.teasers=true;await dgBase();return}
+    const {data:tt}=await sb.from("talk_teasers").select("*").order("recorded_on",{ascending:false});C.talks=sortTalks(tt||[]);C.teasers=true;await dgBase();return}
    const id=session.user.id;
    C.me=prof;
    const [ch,ms,rs,sv,pr,op,dir,tk,rx,ml]=await Promise.all([
@@ -1046,7 +1054,7 @@ const Live={
    C.channels=ch.data||[];C.msgs={};(ms.data||[]).forEach(m=>addMsg({...m,mine:m.user_id===id}));
    C.rsvps=new Set((rs.data||[]).map(r=>r.event_id));C.saved=new Set((sv.data||[]).map(r=>r.opp_id));
    C.prog={};(pr.data||[]).forEach(r=>C.prog[r.module_id]={lessons:r.lessons||[],quiz_done:r.quiz_done});
-   C.opps=op.data||C.opps;C.members=dir.data||[];C.talks=tk.data||[];C.teasers=false;
+   C.opps=op.data||C.opps;C.members=dir.data||[];C.talks=sortTalks(tk.data||[]);C.teasers=false;
    C.rx={};(rx.data||[]).forEach(r=>rxAdd(r.message_id,r.emoji,r.user_id));
    if(C.me.role==="team"){
     const [rp,aw]=await Promise.all([sb.from("reports").select("*").eq("status","open"),sb.rpc("review_queue")]);
@@ -1092,7 +1100,7 @@ const Live={
  async progress(mod,p){C.prog[mod]=p;const {error}=await sb.from("progress").upsert({user_id:C.me.id,module_id:mod,lessons:p.lessons,quiz_done:p.quiz_done});if(error)throw error},
  async saveTalk(t){const row={title:t.title,speaker:t.speaker,speaker_role:t.speaker_role,topic:t.topic,summary:t.summary,key_points:t.key_points,video_url:t.video_url,duration_min:t.duration_min,recorded_on:t.recorded_on,resources:t.resources,sample:false};
   const r=t.id?await sb.from("talks").update(row).eq("id",t.id):await sb.from("talks").insert(row);if(r.error)throw r.error;
-  const [tk,ch]=await Promise.all([sb.from("talks").select("*").order("created_at",{ascending:false}),sb.from("channels").select("*").order("sort",{ascending:true})]);C.talks=tk.data||[];C.channels=ch.data||C.channels},
+  const [tk,ch]=await Promise.all([sb.from("talks").select("*").order("created_at",{ascending:false}),sb.from("channels").select("*").order("sort",{ascending:true})]);C.talks=sortTalks(tk.data||[]);C.channels=ch.data||C.channels},
  async deleteTalk(id){const {error}=await sb.from("talks").delete().eq("id",id);if(error)throw error;C.talks=C.talks.filter(x=>x.id!==id)},
  async islandCheck(n){const {data,error}=await sb.rpc("island_status",{p_island:n});if(error)throw error;return data},
  async islandNames(){const {data}=await sb.rpc("island_names");return data||[]},
@@ -1198,10 +1206,13 @@ const waitText=()=>C.pending.status==="declined"?"Your account wasn't approved, 
 const waitBtn=(c="")=>`<a class="btn ${c}" href="#profile">See my account</a>`;
 
 /* ============ shared pieces ============ */
+/* series first and in order, then the newest */
+const sortTalks=a=>[...a].sort((x,y)=>(x.pathway?0:1)-(y.pathway?0:1)||(x.pathway||"").localeCompare(y.pathway||"")||(x.pathway_step||99)-(y.pathway_step||99)||String(y.created_at||"").localeCompare(String(x.created_at||"")));
+const coverOf=t=>{const m=t.cover||(/^private:([\w.-]+)\.mp4$/i.exec(t.video_url||"")||[])[1];return m?`assets/talks/${m}.jpg`:""};
 function talkCard(t){
  const lk=locked(),w=!lk&&watched(t);
- return `<a class="talk" href="#talk-${esc(t.id)}"><div class="thumb">${thumbSVG(t)}${lk?`<div class="lock">${IC.lock}<span>Members only</span></div>`:`<div class="play"><span>${IC.play}</span></div>`}${t.duration_min?`<span class="dur">${t.duration_min} min</span>`:""}${w?`<span class="wd">✓ Watched</span>`:""}</div>
-  <div>${t.sample?'<span class="tag sample" style="margin-bottom:6px">Sample</span>':""}<h3>${esc(t.title)}</h3><p class="by">${esc(t.speaker)}${t.speaker_role?` · ${esc(t.speaker_role)}`:""}</p></div></a>`}
+ return `<a class="talk" href="#talk-${esc(t.id)}"><div class="thumb${coverOf(t)?" hascov":""}">${thumbSVG(t)}${coverOf(t)?`<img class="cov" src="${esc(coverOf(t))}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('hascov');this.remove()">`:""}${lk?`<div class="lock">${IC.lock}<span>Members only</span></div>`:`<div class="play"><span>${IC.play}</span></div>`}${t.duration_min?`<span class="dur">${t.duration_min} min</span>`:""}${w?`<span class="wd">✓ Watched</span>`:""}</div>
+  <div>${t.sample?'<span class="tag sample" style="margin-bottom:6px">Sample</span>':""}${t.published===false?'<span class="tag sample" style="margin-bottom:6px">Hidden from members</span>':""}${t.pathway_step?`<p class="by">Module ${t.pathway_step}</p>`:""}<h3>${esc(t.title)}</h3><p class="by">${esc(t.speaker)}${t.speaker_role?` · ${esc(t.speaker_role)}`:""}</p></div></a>`}
 function oppMini(o){return `<a class="card mini" href="#opportunities-${esc(o.id)}" style="--k:${KCOL[o.kind]||"#0a7189"}"><div>${dlBadge(o)}</div><b>${esc(o.title)}</b><span class="mute">${esc(o.org)}</span></a>`}
 function oppCard(o){
  const s=C.saved.has(o.id);
@@ -1674,8 +1685,8 @@ function vLearn(sub){
  const list=C.talks.filter(t=>TF==="All"||t.topic===TF);
  return head+`${locked()?`<div class="banner"><span>${IC.lock.replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px"')} <b>Talks are for members.</b> ${C.pending?waitText():"Join free to watch, discuss and earn badges."}</span>${C.pending?waitBtn("sm"):`<a class="btn sun sm" href="#join">Join the network</a>`}</div>`:""}
  ${topics.length>2?`<div class="chips" style="margin-bottom:18px">${topics.map(t=>`<button class="chip" data-topic="${esc(t)}" aria-pressed="${TF===t}">${esc(t)}</button>`).join("")}</div>`:""}
- <div class="talks">${list.map(talkCard).join("")||`<p class="empty">No talks yet.</p>`}</div>
- ${isTeam()?`<div class="card" style="margin-top:22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>Add a talk</b><p class="mute">Paste a YouTube, Vimeo or video file link. Members discuss each talk underneath it.</p></div><button class="btn sun" data-talkedit="new">${IC.plus} Add a talk</button></div>`:""}
+ ${[...new Set(list.map(t=>t.pathway||""))].map((p,i,all)=>{const g=list.filter(t=>(t.pathway||"")===p),n=g.filter(watched).length;return `<section class="series">${p||all.length>1?`<div class="sec-h"><h2>${esc(p||"More talks")}</h2>${p?`<span>${locked()?`${g.length} modules`:`${n} of ${g.length} watched`}</span>`:""}</div>`:""}<div class="talks">${g.map(talkCard).join("")}</div></section>`}).join("")||`<p class="empty">No talks yet.</p>`}
+ ${isTeam()?`<div class="card" style="margin-top:22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>Add a talk</b><p class="mute">Upload videos in the content manager. Only approved members can watch them.</p></div><a class="btn sun" href="admin.html#talks">${IC.plus} Add a talk</a></div>`:""}
  <div class="card" style="margin-top:22px"><b>Got an idea for a talk?</b><p class="mute" style="margin-top:4px">Suggest a speaker or topic in <a href="#community-learning"># Learning circle</a>.</p></div>`;
 }
 /* private talk videos: a short-lived link is fetched for signed-in members, and the place reached is kept when the page redraws */

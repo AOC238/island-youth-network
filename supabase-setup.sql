@@ -2330,3 +2330,10 @@ create policy "team replaces talk videos" on storage.objects for update to authe
 drop policy if exists "team deletes talk videos" on storage.objects;
 create policy "team deletes talk videos" on storage.objects for delete to authenticated
   using (bucket_id = 'talks' and (select public.is_team()));
+
+-- Visitors' teaser of the talks: also the series, the order and the cover picture's name (never the video).
+create or replace view public.talk_teasers with (security_barrier) as
+  select id, title, speaker, speaker_role, topic, duration_min, recorded_on, sample,
+         pathway, pathway_step, created_at,
+         substring(video_url from '^private:([A-Za-z0-9_.-]+)\.mp4$') as cover
+  from public.talks where published;
