@@ -2256,3 +2256,56 @@ drop policy if exists "team edits meeting link" on public.meeting_link;
 create policy "members read meeting link" on public.meeting_link for select to authenticated using ((select public.is_member()));
 create policy "team adds meeting link" on public.meeting_link for insert to authenticated with check ((select public.is_team()));
 create policy "team edits meeting link" on public.meeting_link for update to authenticated using ((select public.is_team())) with check ((select public.is_team()));
+
+
+-- ---------- exact age at sign-up (the age group is worked out from it; members from before only have a group) ----------
+alter table public.profiles add column if not exists age smallint check (age between 18 and 120);
+create or replace function public.show_age(p public.profiles) returns text language sql stable set search_path = '' as $$
+  select coalesce((p.age + extract(year from age(now(), p.created_at))::int)::text, p.age_band) $$;
+revoke all on function public.show_age(public.profiles) from public, anon, authenticated;
+create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path = 'public' as $function$
+declare m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb); chk text; ok boolean; yrs int; band text;
+begin
+  if m->>'age' ~ '^\d{1,3}$' then
+    yrs := (m->>'age')::int;
+    if yrs < 18 then raise exception 'The Island Youth Network is for people aged 18 and over.'; end if;
+    if yrs > 120 then raise exception 'Please check your age.'; end if;
+    band := case when yrs <= 24 then '18–24' when yrs <= 30 then '25–30' else 'Over 30' end;
+  elsif m->>'age_band' in ('18–24', '25–30', 'Over 30') then band := m->>'age_band'; -- a page opened before the question changed
+  else raise exception 'The Island Youth Network is for people aged 18 and over.'; end if;
+  if coalesce(m->>'from_island', '') not in ('lives', 'from') then
+    raise exception 'The Island Youth Network is only for people from island communities.';
+  end if;
+  chk := public.island_status(m->>'island');
+  ok := chk = 'recognised' and new.email_confirmed_at is not null;
+  insert into public.profiles (id, name, island, region, age, age_band, interests, join_reason, country, from_island, island_check, status, auto_approved)
+  values (new.id,
+          coalesce(nullif(m->>'name',''), 'New member'),
+          coalesce(nullif(m->>'island',''), 'Unknown'),
+          coalesce(nullif(m->>'region',''), 'Other'),
+          yrs,
+          band,
+          coalesce(array(select jsonb_array_elements_text(m->'interests')), '{}'),
+          left(nullif(m->>'join_reason',''), 600),
+          left(nullif(m->>'country',''), 80),
+          m->>'from_island',
+          chk,
+          case when ok then 'approved' else 'pending' end,
+          ok);
+  return new;
+end $function$;
+-- protect_profile keeps age fixed; review_queue, dg_applicants and member_sync show show_age(p) as age_band
+do $$
+declare r record; d text;
+begin
+  for r in select * from (values
+      ('public.protect_profile()', 'new.age_band := old.age_band;', 'new.age_band := old.age_band; new.age := old.age;'),
+      ('public.review_queue()', 'p.region, p.age_band,', 'p.region, public.show_age(p),'),
+      ('public.dg_applicants(uuid)', '''age_band'', p.age_band', '''age_band'', public.show_age(p)'),
+      ('public.member_sync(text,text,uuid)', '''age_band'', p.age_band', '''age_band'', public.show_age(p)')) v(fn, a, b) loop
+    if to_regprocedure(r.fn) is not null then
+      d := pg_get_functiondef(r.fn::regprocedure);
+      if position(r.b in d) = 0 then execute replace(d, r.a, r.b); end if;
+    end if;
+  end loop;
+end $$;
