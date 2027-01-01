@@ -2309,3 +2309,284 @@ begin
     end if;
   end loop;
 end $$;
+
+
+-- ---------- ages 15 to 17: videos-only accounts with a parent's consent (switched off until opened in admin.html) ----------
+-- Videos-only accounts for 15 to 17 year olds, with a parent's consent.
+-- They are kept out of public.profiles on purpose: is_member() is then false for them, so chat, names, photos,
+-- delegations and the meeting link stay shut. Nobody can ask for an account until settings.is_open is true.
+create schema youth;
+revoke all on schema youth from public, anon, authenticated;
+
+create table youth.settings (
+  one boolean primary key default true check (one),
+  is_open boolean not null default false,
+  lead_name text, lead_email text, deputy_name text, deputy_email text, statement_url text check (statement_url is null or statement_url ~ '^https://'),
+  key_hash text not null, next_try timestamptz not null default now(), last_error text);
+-- who may see families' details and approve accounts. Being on the team is not enough.
+create table youth.people (user_id uuid primary key references public.profiles(id) on delete cascade);
+create table youth.requests (
+  id uuid primary key default gen_random_uuid(),
+  status text not null default 'new' check (status in ('new','confirmed','approved','active')),
+  parent_name text not null, parent_email text not null, parent_phone text, relation text not null check (relation in ('parent','guardian')),
+  child_name text not null, child_email text not null, birth_month date not null, island text not null, country text not null,
+  consent_version text not null,
+  requested_at timestamptz not null default now(), confirmed_at timestamptz, checked_at timestamptz, checked_by uuid references auth.users(id) on delete set null, activated_at timestamptz, adult_mail_at timestamptz,
+  parent_token text not null unique default encode(extensions.gen_random_bytes(24), 'hex'),
+  invite_token text unique,
+  user_id uuid unique references auth.users(id) on delete cascade);
+create unique index youth_one_per_child on youth.requests (lower(child_email));
+create index youth_checked_by on youth.requests (checked_by);
+-- what stays after an account or request ends: dates only, nobody's name or email
+create table youth.records (id uuid primary key, requested_at timestamptz, confirmed_at timestamptz, checked_at timestamptz, activated_at timestamptz, closed_at timestamptz not null default now(), consent_version text);
+-- emails waiting to go. A row is deleted as soon as it is sent.
+create table youth.outbox (id bigint generated always as identity primary key, kind text not null, to_email text not null, data jsonb not null default '{}', created_at timestamptz not null default now(), claimed_at timestamptz);
+-- counts requests per day so the form can't be used to send lots of email
+create table youth.daily (day date primary key, n int not null default 0);
+do $$ declare t text; begin foreach t in array array['settings','people','requests','records','outbox','daily'] loop execute format('alter table youth.%I enable row level security', t); end loop; end $$;
+
+do $$
+declare k text := encode(extensions.gen_random_bytes(32), 'hex');
+begin
+  perform vault.create_secret(k, 'youth_key');
+  insert into youth.settings (key_hash, lead_name, lead_email, deputy_name) values (encode(sha256(convert_to(k, 'UTF8')), 'hex'), 'Adam Ó Ceallaigh', 'adam@oilean.ie', 'Catriona McManus');
+end $$;
+insert into youth.people select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'adam@oilean.ie' and p.role = 'team';
+
+create function youth.dispatch(p_mode text default 'run') returns bigint language plpgsql security definer set search_path = '' as $$
+begin
+  if p_mode <> 'test' and not exists (select 1 from youth.settings s, youth.outbox o where s.next_try <= now() and o.claimed_at is null) then return null; end if;
+  return net.http_post(
+    url := 'https://dgejhhpormanptclaadm.supabase.co/functions/v1/youth',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-youth-key', (select decrypted_secret from vault.decrypted_secrets where name = 'youth_key')),
+    body := jsonb_build_object('action', 'mail', 'mode', p_mode), timeout_milliseconds := 90000);
+end $$;
+create function youth.mail(p_kind text, p_to text, p_data jsonb) returns void language sql security definer set search_path = '' as $$
+  insert into youth.outbox (kind, to_email, data) values (p_kind, p_to, p_data) $$;
+-- certainly 15 or more, and certainly still under 18, knowing only the month of birth
+create function youth.age_ok(m date) returns boolean language sql stable set search_path = '' as $$
+  select m + interval '15 years 1 month' <= (now() at time zone 'Europe/Dublin')::date and m + interval '18 years' > (now() at time zone 'Europe/Dublin')::date $$;
+create function youth.is_checker() returns boolean language sql stable security definer set search_path = '' as $$
+  select public.is_team() and exists (select 1 from youth.people where user_id = auth.uid()) $$;
+create function youth.close(p_id uuid, p_mail text default 'closed') returns void language plpgsql security definer set search_path = '' as $$
+declare r youth.requests;
+begin
+  select * into r from youth.requests where id = p_id for update;
+  if r.id is null then return; end if;
+  delete from youth.outbox where data->>'id' = r.id::text;
+  if p_mail is not null then perform youth.mail(p_mail, r.parent_email, jsonb_build_object('parent', r.parent_name, 'child', r.child_name)); end if;
+  delete from youth.requests where id = r.id;
+  if r.user_id is not null then delete from auth.users where id = r.user_id; end if;
+end $$;
+-- however a request ends, keep only its dates
+create function youth.keep_record() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if old.confirmed_at is not null then
+    insert into youth.records (id, requested_at, confirmed_at, checked_at, activated_at, consent_version)
+    values (old.id, old.requested_at, old.confirmed_at, old.checked_at, old.activated_at, old.consent_version) on conflict do nothing;
+  end if;
+  return old;
+end $$;
+create trigger keep_record after delete on youth.requests for each row execute function youth.keep_record();
+
+-- ---------- what the public pages call ----------
+create function public.youth_info() returns jsonb language sql stable security definer set search_path = '' as $$
+  select case when is_open then jsonb_build_object('open', true, 'lead', lead_name, 'lead_email', lead_email, 'deputy', deputy_name, 'statement', statement_url)
+    else '{"open": false}'::jsonb end from youth.settings $$;
+
+create function public.youth_request(p jsonb) returns boolean language plpgsql security definer set search_path = '' as $$
+declare pn text := btrim(regexp_replace(coalesce(p->>'parent_name',''), '\s+', ' ', 'g')); pe text := lower(btrim(coalesce(p->>'parent_email',''))); ph text := btrim(coalesce(p->>'parent_phone',''));
+  cn text := btrim(coalesce(p->>'child_name','')); ce text := lower(btrim(coalesce(p->>'child_email',''))); isl text := btrim(coalesce(p->>'island','')); co text := btrim(coalesce(p->>'country',''));
+  bm date; c int; r youth.requests;
+  nm constant text := '^[[:alpha:]][[:alpha:] .''’-]*$'; em constant text := '^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$';
+begin
+  if not (select is_open from youth.settings) then raise exception 'Accounts for 15 to 17 year olds aren''t open yet.'; end if;
+  if (p->>'consent') is distinct from 'true' or coalesce(p->>'relation','') not in ('parent','guardian') then raise exception 'Only a parent or guardian can ask for this account, and both boxes need a tick.'; end if;
+  if pn !~ nm or cn !~ nm or char_length(pn) > 80 or char_length(cn) > 40 then raise exception 'Please check the names: letters only.'; end if;
+  if pe !~ em or ce !~ em or char_length(pe) > 200 or char_length(ce) > 200 then raise exception 'Please check the email addresses.'; end if;
+  if pe = ce then raise exception 'The parent and the young person need different email addresses.'; end if;
+  if ph !~ '^[+0-9][0-9 ()-]{6,24}$' then raise exception 'Please check the phone number.'; end if;
+  if isl = '' or co = '' or char_length(isl) > 80 or char_length(co) > 80 or (isl || co) ~ '[<>]|://' then raise exception 'Please add the island and country.'; end if;
+  if coalesce(p->>'birth_month','') !~ '^(19|20)\d\d-(0[1-9]|1[0-2])$' then raise exception 'Please choose the month and year of birth.'; end if;
+  bm := ((p->>'birth_month') || '-01')::date;
+  if bm + interval '18 years' <= (now() at time zone 'Europe/Dublin')::date then raise exception 'These accounts are only for people under 18. Anyone who is 18 can join the network themselves.'; end if;
+  if not youth.age_ok(bm) then raise exception 'These accounts are for ages 15 to 17. If they turn 15 this month, please come back next month.'; end if;
+  insert into youth.daily (day, n) values (current_date, 1) on conflict (day) do update set n = youth.daily.n + 1 returning n into c;
+  if c > 40 or (select count(*) from youth.requests where parent_email = pe) >= 5 then raise exception 'We''ve had a lot of requests. Please try again tomorrow.'; end if;
+  -- say nothing about who already has an account; the answer on screen is always the same
+  delete from youth.requests where lower(child_email) = ce and status = 'new' and requested_at < now() - interval '10 minutes';
+  insert into youth.requests (parent_name, parent_email, parent_phone, relation, child_name, child_email, birth_month, island, country, consent_version)
+  select pn, pe, ph, p->>'relation', cn, ce, bm, isl, co, '2027-01' where not exists (select 1 from auth.users where lower(email) = ce)
+  on conflict do nothing returning * into r;
+  if r.id is not null then
+    perform youth.mail('consent', pe, jsonb_build_object('id', r.id, 'parent', pn, 'child', cn, 'token', r.parent_token));
+    perform youth.dispatch();
+  end if;
+  return true;
+end $$;
+
+create function public.youth_parent(p_token text, p_action text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r youth.requests; s youth.settings;
+begin
+  select * into r from youth.requests where parent_token = p_token for update;
+  if r.id is null then return null; end if;
+  select * into s from youth.settings;
+  if p_action = 'confirm' and r.status = 'new' then
+    update youth.requests set status = 'confirmed', confirmed_at = now() where id = r.id returning * into r;
+    perform youth.mail('alert', coalesce(s.lead_email, 'adam@oilean.ie'), jsonb_build_object('id', r.id));
+    perform youth.dispatch();
+  elsif p_action = 'withdraw' then
+    perform youth.close(r.id); perform youth.dispatch();
+    return '{"status": "closed"}'::jsonb;
+  elsif p_action not in ('view', 'confirm') then raise exception 'Unknown action.'; end if;
+  return jsonb_build_object('status', r.status, 'parent', r.parent_name, 'child', r.child_name, 'child_email', r.child_email, 'lead', s.lead_name, 'lead_email', s.lead_email, 'deputy', s.deputy_name);
+end $$;
+
+create function public.youth_invite(p_token text) returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('name', child_name, 'email', child_email) from youth.requests
+   where invite_token = p_token and status = 'approved' and checked_at > now() - interval '30 days' $$;
+
+create function public.is_youth() returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from youth.requests where user_id = auth.uid() and status = 'active') $$;
+create function public.youth_me() returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('name', r.child_name, 'turned_18', r.birth_month + interval '18 years 1 month' <= current_date, 'lead', s.lead_name, 'lead_email', s.lead_email, 'deputy', s.deputy_name, 'statement', s.statement_url)
+    from youth.requests r, youth.settings s where r.user_id = auth.uid() and r.status = 'active' $$;
+create function public.youth_leave() returns void language plpgsql security definer set search_path = '' as $$
+declare r youth.requests;
+begin
+  select * into r from youth.requests where user_id = auth.uid();
+  if r.id is null then raise exception 'Not signed in.'; end if;
+  perform youth.close(r.id, case when r.birth_month + interval '18 years 1 month' <= current_date then null else 'closed' end);
+  perform youth.dispatch();
+end $$;
+
+-- ---------- what the team calls ----------
+create function public.youth_team() returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare s youth.settings; out jsonb;
+begin
+  if not public.is_team() then raise exception 'Team only.' using errcode = '42501'; end if;
+  select * into s from youth.settings;
+  out := jsonb_build_object('checker', youth.is_checker(), 'open', s.is_open, 'active', (select count(*) from youth.requests where status = 'active'),
+    'waiting', (select count(*) from youth.requests where status = 'confirmed'), 'videos', (select count(*) from public.talks where youth and published),
+    'islands', (select count(distinct public.norm_island(island)) from youth.requests where status = 'active'),
+    'seen_30d', (select count(*) from youth.requests r join auth.users u on u.id = r.user_id where u.last_sign_in_at > now() - interval '30 days'));
+  if youth.is_checker() then
+    out := out || jsonb_build_object('settings', jsonb_build_object('lead_name', s.lead_name, 'lead_email', s.lead_email, 'deputy_name', s.deputy_name, 'deputy_email', s.deputy_email, 'statement_url', s.statement_url, 'last_error', s.last_error),
+      'requests', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'status', status, 'parent_name', parent_name, 'parent_email', parent_email, 'parent_phone', parent_phone, 'relation', relation, 'child_name', child_name, 'child_email', child_email,
+        'birth_month', birth_month, 'island', island, 'country', country, 'island_check', public.island_status(island), 'requested_at', requested_at, 'confirmed_at', confirmed_at, 'checked_at', checked_at, 'activated_at', activated_at) order by requested_at desc) from youth.requests), '[]'));
+  end if;
+  return out;
+end $$;
+
+create function public.youth_review(p_id uuid, p_action text, p_called boolean default false) returns void language plpgsql security definer set search_path = '' as $$
+declare r youth.requests;
+begin
+  if not youth.is_checker() then raise exception 'Only the safeguarding people can do this.' using errcode = '42501'; end if;
+  select * into r from youth.requests where id = p_id for update;
+  if r.id is null then raise exception 'This request no longer exists.'; end if;
+  if p_action = 'approve' then
+    if r.status <> 'confirmed' then raise exception 'The parent hasn''t confirmed by email yet.'; end if;
+    if p_called is not true then raise exception 'Please speak to the parent first, then tick the box.'; end if;
+    -- the phone number was only for that call
+    update youth.requests set status = 'approved', checked_at = now(), checked_by = auth.uid(), parent_phone = null, invite_token = encode(extensions.gen_random_bytes(24), 'hex') where id = r.id returning * into r;
+    perform youth.mail('invite', r.child_email, jsonb_build_object('id', r.id, 'child', r.child_name, 'token', r.invite_token));
+    perform youth.mail('approved', r.parent_email, jsonb_build_object('id', r.id, 'parent', r.parent_name, 'child', r.child_name, 'token', r.parent_token));
+  elsif p_action = 'decline' and r.status in ('new', 'confirmed') then perform youth.close(r.id, case when r.status = 'confirmed' then 'declined' end);
+  elsif p_action = 'close' then perform youth.close(r.id);
+  else raise exception 'Unknown action.'; end if;
+  perform youth.dispatch();
+end $$;
+
+create function public.youth_settings(p jsonb) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not youth.is_checker() then raise exception 'Only the safeguarding people can do this.' using errcode = '42501'; end if;
+  if (p->>'open')::boolean and (coalesce(btrim(p->>'lead_name'), '') = '' or coalesce(btrim(p->>'lead_email'), '') !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' or coalesce(btrim(p->>'deputy_name'), '') = '') then
+    raise exception 'Add the safeguarding person, their email and the deputy before opening.'; end if;
+  update youth.settings set is_open = coalesce((p->>'open')::boolean, is_open), lead_name = nullif(btrim(p->>'lead_name'), ''), lead_email = nullif(btrim(p->>'lead_email'), ''),
+    deputy_name = nullif(btrim(p->>'deputy_name'), ''), deputy_email = nullif(btrim(p->>'deputy_email'), ''), statement_url = nullif(btrim(p->>'statement_url'), '') where one;
+end $$;
+
+-- ---------- what the email sender calls (needs the key) ----------
+create function public.youth_mail(p_key text, p_action text, p_id bigint default null, p_note text default null) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  if p_key is null or not exists (select 1 from youth.settings s where s.key_hash = encode(sha256(convert_to(p_key, 'UTF8')), 'hex')) then raise exception 'Not allowed.' using errcode = '42501'; end if;
+  if p_action = 'list' then return coalesce((select jsonb_agg(to_jsonb(x)) from (select id, kind, to_email, data from youth.outbox where claimed_at is null order by id limit 20) x), '[]'::jsonb);
+  elsif p_action = 'claim' then update youth.outbox set claimed_at = now() where id = p_id and claimed_at is null; -- claimed before sending, so nothing goes twice
+  elsif p_action = 'sent' then delete from youth.outbox where id = p_id;
+  elsif p_action = 'release' then update youth.outbox set claimed_at = null where id = p_id;
+  elsif p_action = 'ok' then update youth.settings set last_error = null, next_try = now() where one;
+  elsif p_action = 'failed' then update youth.settings set last_error = left(p_note, 200), next_try = now() + interval '30 minutes' where one;
+  else raise exception 'Unknown action.'; end if;
+  get diagnostics n = row_count; return to_jsonb(n = 1);
+end $$;
+
+-- ---------- every night: 18th birthdays, and deleting what is no longer needed ----------
+create function youth.tidy() returns void language plpgsql security definer set search_path = '' as $$
+declare r record;
+begin
+  for r in select * from youth.requests where status = 'active' and adult_mail_at is null and birth_month + interval '18 years 1 month' <= current_date loop
+    perform youth.mail('adult', r.child_email, jsonb_build_object('id', r.id, 'child', r.child_name));
+    update youth.requests set adult_mail_at = now() where id = r.id;
+  end loop;
+  for r in select id from youth.requests where adult_mail_at < now() - interval '60 days' loop perform youth.close(r.id, null); end loop;
+  for r in select id, status from youth.requests where (status = 'new' and requested_at < now() - interval '14 days') or (status = 'confirmed' and confirmed_at < now() - interval '60 days') or (status = 'approved' and checked_at < now() - interval '30 days') loop
+    perform youth.close(r.id, case when r.status = 'new' then null else 'expired' end); end loop;
+  delete from youth.daily where day < current_date - 7;
+  delete from youth.outbox where created_at < now() - interval '14 days';
+  perform youth.dispatch();
+end $$;
+
+-- ---------- videos: only the ones the team ticks ----------
+alter table public.talks add column youth boolean not null default false;
+comment on column public.talks.youth is 'Also shown to 15 to 17 year olds with a videos-only account';
+create policy "15 to 17s watch chosen talks" on public.talks for select to authenticated using (published and youth and (select public.is_youth()));
+
+-- ---------- sign-up: an invited 15 to 17 year old gets no member profile ----------
+create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path = 'public' as $function$
+declare m jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb); chk text; ok boolean; yrs int; band text;
+begin
+  if m ? 'youth_token' then
+    update youth.requests set user_id = new.id, status = 'active', activated_at = now(), invite_token = null
+     where invite_token = m->>'youth_token' and status = 'approved' and checked_at > now() - interval '30 days' and lower(child_email) = lower(new.email);
+    if not found then raise exception 'That invitation has been used or has expired.'; end if;
+    return new;
+  end if;
+  if m->>'age' ~ '^\d{1,3}$' then
+    yrs := (m->>'age')::int;
+    if yrs < 18 then raise exception 'The Island Youth Network is for people aged 18 and over.'; end if;
+    if yrs > 120 then raise exception 'Please check your age.'; end if;
+    band := case when yrs <= 24 then '18–24' when yrs <= 30 then '25–30' else 'Over 30' end;
+  elsif m->>'age_band' in ('18–24', '25–30', 'Over 30') then band := m->>'age_band'; -- a page opened before the question changed
+  else raise exception 'The Island Youth Network is for people aged 18 and over.'; end if;
+  if exists (select 1 from youth.requests r where lower(r.child_email) = lower(new.email)) then raise exception 'The Island Youth Network is for people aged 18 and over.'; end if;
+  if coalesce(m->>'from_island', '') not in ('lives', 'from') then
+    raise exception 'The Island Youth Network is only for people from island communities.';
+  end if;
+  chk := public.island_status(m->>'island');
+  ok := chk = 'recognised' and new.email_confirmed_at is not null;
+  insert into public.profiles (id, name, island, region, age, age_band, interests, join_reason, country, from_island, island_check, status, auto_approved)
+  values (new.id,
+          coalesce(nullif(m->>'name',''), 'New member'),
+          coalesce(nullif(m->>'island',''), 'Unknown'),
+          coalesce(nullif(m->>'region',''), 'Other'),
+          yrs,
+          band,
+          coalesce(array(select jsonb_array_elements_text(m->'interests')), '{}'),
+          left(nullif(m->>'join_reason',''), 600),
+          left(nullif(m->>'country',''), 80),
+          m->>'from_island',
+          chk,
+          case when ok then 'approved' else 'pending' end,
+          ok);
+  return new;
+end $function$;
+
+-- ---------- who may call what ----------
+revoke all on all functions in schema youth from public, anon, authenticated;
+revoke all on function public.youth_info(), public.youth_request(jsonb), public.youth_parent(text, text), public.youth_invite(text), public.is_youth(), public.youth_me(), public.youth_leave(), public.youth_team(), public.youth_review(uuid, text, boolean), public.youth_settings(jsonb), public.youth_mail(text, text, bigint, text) from public, anon, authenticated;
+grant execute on function public.youth_info(), public.youth_request(jsonb), public.youth_parent(text, text), public.youth_invite(text) to anon, authenticated;
+grant execute on function public.is_youth(), public.youth_me(), public.youth_leave(), public.youth_team(), public.youth_review(uuid, text, boolean), public.youth_settings(jsonb) to authenticated;
+grant execute on function public.youth_mail(text, text, bigint, text) to anon;
+select cron.schedule('youth-mail', '4-59/5 * * * *', 'select youth.dispatch()');
+select cron.schedule('youth-tidy', '20 3 * * *', 'select youth.tidy()');

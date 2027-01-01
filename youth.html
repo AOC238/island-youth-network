@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ages 15 to 17 · Island Youth Network</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#012e4f">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--navy:#012e4f;--teal:#0a7189;--sun:#ffb547;--coral:#c23f0c;--bg:#f2f5f7;--card:#fff;--ink:#0c2132;--ink2:#3a5468;--mute:#566879;--line:#dde5ea;--tint:#e7f2f5;--ok:#17734b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:Archivo,Figtree,sans-serif;font-weight:700;margin:0;line-height:1.2}
+a{color:var(--teal)}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 0}
+.top .row{display:flex;align-items:center;gap:10px;max-width:960px;margin:0 auto}
+.top b{font:700 1.05rem Archivo,sans-serif}
+.top small{display:block;color:#a9c6d4;font-size:.78rem}
+.top .r{margin-left:auto;display:flex;gap:6px}
+.top .r a,.top .r button{color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:9px;padding:7px 11px;font-size:.85rem;font-weight:600;text-decoration:none}
+.tabs{display:flex;gap:4px;overflow-x:auto;max-width:960px;margin:10px auto 0;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:none;color:#cfe3ec;padding:10px 12px;font-weight:600;border-bottom:3px solid transparent;font-size:.92rem}
+.tabs .cnt{display:inline-block;min-width:20px;padding:1px 6px;border-radius:10px;background:#c8401f;color:#fff;font-size:.78rem;text-align:center}
+.tabs button[aria-current=true]{color:#fff;border-bottom-color:var(--sun)}
+main{max-width:960px;margin:0 auto;padding:18px 14px 80px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.bar h1{font-size:1.4rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:700;font-size:.92rem;color:var(--ink);text-decoration:none}
+.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.sun{background:var(--sun);border-color:var(--sun);color:#1b1300}
+.btn.danger{color:var(--coral);border-color:#f3c9b8}
+.btn.sm{min-height:36px;padding:5px 10px;font-size:.84rem}
+.btn[disabled]{opacity:.5}
+.list{display:grid;gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
+.item .txt{flex:1}
+.item b{display:block;font-weight:700}
+.item .meta{display:block;color:var(--mute);font-size:.86rem}
+.item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:600px){.item{flex-direction:column}.item .acts{justify-content:flex-start}}
+.tag{display:inline-block;font-size:.74rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--tint);color:var(--ink2);margin-right:4px}
+.tag.warn{background:#fff1d6;color:#7a4b00}.tag.ok{background:#dcf3e7;color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.fld{display:grid;gap:5px;margin-top:14px}
+.fld label{font-weight:700;font-size:.9rem}
+.fld .help{color:var(--mute);font-size:.82rem}
+.fld input,.fld select,.fld textarea{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fbfcfd;min-height:46px;width:100%}
+.fld textarea{min-height:90px;resize:vertical}
+.ck{display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:600}
+.ck input{width:22px;height:22px;accent-color:var(--teal)}
+.formacts{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.err{color:var(--coral);font-weight:600;margin-top:10px}
+.empty{color:var(--mute);padding:20px 0;text-align:center}
+.login{max-width:420px;margin:8vh auto 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 16px;border-radius:12px;font-weight:600;display:none;z-index:50;max-width:92vw}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:600px){.grid2{grid-template-columns:1fr}}
+.thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--tint);flex:none}
+.uploadrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.note{background:#fff8e8;border-radius:10px;padding:10px 12px;font-size:.88rem;color:#5c3d00;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;background:none;padding:8px 12px;font-weight:600;font-size:.88rem}
+.seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.1rem;background:var(--bg);border-left:4px solid var(--sun);border-radius:8px;padding:14px;margin:14px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+.done{background:#dcf3e7;color:#155c3b;border-radius:10px;padding:12px 14px;font-weight:600;margin-top:16px}
+
+.top{padding-bottom:12px}main{max-width:680px}
+.card+.card{margin-top:14px}.card h1{font-size:1.5rem}.card h2{font-size:1.12rem;margin-top:20px}.card p{margin:10px 0 0}.card ul,.card ol{margin:10px 0 0;padding-left:22px;display:grid;gap:6px}
+.mute{color:var(--mute);font-size:.9rem}.ck{align-items:flex-start;font-weight:500}.ck input{flex:none}fieldset{border:0;padding:0;margin:0}legend{font:700 1.12rem Archivo,sans-serif;padding:0}fieldset+fieldset{margin-top:28px}
+.vid{padding:0;overflow:hidden}.vid .b{padding:14px 16px 16px}.vid h2{margin:0}.play{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;border:0;background:linear-gradient(135deg,#012e4f,#0a7189);color:#fff;font-weight:700}
+.play iframe,.play video{position:absolute;inset:0;width:100%;height:100%;border:0}.play span{background:var(--sun);color:#1b1300;border-radius:99px;padding:12px 20px}
+footer{max-width:680px;margin:0 auto;padding:0 14px 50px;color:var(--mute);font-size:.88rem}
+</style>
+</head>
+<body>
+<header class="top"><div class="row"><div><b>Island Youth Network</b><small>Ages 15 to 17</small></div><div class="r"><button id="out" hidden>Sign out</button></div></div></header>
+<main id="main"><p class="empty">Loading…</p></main>
+<footer id="foot"></footer>
+<div class="toast" id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+{
+/* Videos-only accounts for 15 to 17 year olds. Nothing from the members' side of the site is loaded here.
+   youth.html            the parent's form, or the videos once signed in
+   youth.html#parent=…   the parent confirms or withdraws      youth.html#invite=…   the young person chooses a password
+   youth.html?example=form|sent|parent|invite|videos           made-up examples: nothing is saved or sent */
+const CFG=window.IYN_CONFIG||{},$=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ex=new URLSearchParams(location.search).get("example");
+const TEST={open:true,lead:"Adam Ó Ceallaigh",lead_email:"adam@oilean.ie",deputy:"Catriona McManus",statement:null};
+let sb=null,info={open:false},token="",talks=[];
+const say=e=>{const m=(e&&e.message)||String(e||"");if(/Invalid login/i.test(m))return"That email and password don't match.";if(/fetch|network/i.test(m))return"We couldn't connect. Please check your internet and try again.";if(/rate limit/i.test(m))return"Too many tries just now. Please wait a few minutes.";return m||"Something went wrong. Please try again."};
+const page=h=>{$("main").innerHTML=(ex?'<p class="note"><b>This is an example</b> with made-up people. Nothing is saved or sent.</p>':"")+h;scrollTo(0,0)};
+const rpc=async(f,a)=>{const {data,error}=await sb.rpc(f,a);if(error)throw error;return data};
+const contact=()=>`${esc(info.lead||TEST.lead)} (<a href="mailto:${esc(info.lead_email||TEST.lead_email)}">${esc(info.lead_email||TEST.lead_email)}</a>)`;
+const foot=()=>{$("foot").innerHTML=`<p><b>Worried about something?</b> Our safeguarding person is ${contact()}. The deputy is ${esc(info.deputy||TEST.deputy)}. If anyone is in danger right now, call 999 or 112, or your local emergency number.</p><p><a href="#privacy" data-privacy="1">How we look after your information</a>${info.statement?` · <a href="${esc(info.statement)}" target="_blank" rel="noopener">Child safeguarding statement</a>`:""} · <a href="./index.html">Main website</a></p>`};
+const what=`<ul><li><b>They can</b> watch the educational videos we've chosen for ages 15 to 17.</li><li><b>They can't</b> chat, have a profile or photo, see members, or join meetings.</li><li><b>Nobody else can see</b> that they have an account. Only our safeguarding people can.</li></ul>`;
+const signin=`<form class="card" id="lf"><h2 style="margin:0">Already have an account?</h2><div class="fld"><label for="le">Email</label><input id="le" type="email" autocomplete="email" required></div><div class="fld"><label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password" required></div><p class="err" role="alert"></p><div class="formacts"><button class="btn pri" type="submit">Sign in</button><button class="btn" type="button" data-forgot="1">Forgot password</button></div></form>`;
+const fld=(id,l,a="",h="")=>`<div class="fld"><label for="${id}">${l}</label><input id="${id}" ${a} required>${h?`<span class="help">${h}</span>`:""}</div>`;
+function vForm(){
+ const y=new Date().getFullYear(),MON=["January","February","March","April","May","June","July","August","September","October","November","December"];
+ page(`<div class="card"><h1>Videos for ages 15 to 17</h1><p>A parent or guardian can ask for an account for a young person from an island community. It's free.</p>${what}
+ <h2>How it works</h2><ol><li>You, the parent or guardian, fill in this form.</li><li>We email you to confirm your consent.</li><li>One of our safeguarding team phones you for a short check.</li><li>We email the young person a link to choose a password.</li></ol></div>
+ <form class="card" id="rf" novalidate><fieldset><legend>You, the parent or guardian</legend>
+ ${fld("pn","Your full name",'autocomplete="name" maxlength="80"')}${fld("pe","Your email",'type="email" autocomplete="email"')}${fld("pp","Your phone number",'type="tel" autocomplete="tel" placeholder="+353 …"',"With the country code. We use it once, for the check, and then delete it.")}
+ <div class="fld"><label for="pr">You are their</label><select id="pr"><option value="parent">Parent</option><option value="guardian">Legal guardian</option></select></div></fieldset>
+ <fieldset><legend>The young person</legend>
+ ${fld("cn","Their first name",'autocomplete="off" maxlength="40"')}${fld("ce","Their own email",'type="email" autocomplete="off"',"It must be different from yours.")}
+ <div class="grid2"><div class="fld"><label for="bm">Month of birth</label><select id="bm"><option value="">Choose</option>${MON.map((m,i)=>`<option value="${String(i+1).padStart(2,"0")}">${m}</option>`).join("")}</select></div><div class="fld"><label for="by">Year of birth</label><select id="by"><option value="">Choose</option>${Array.from({length:16},(_,i)=>`<option>${y-10-i}</option>`).join("")}</select></div></div>
+ ${fld("ci","Their island",'autocomplete="off" maxlength="80"')}${fld("cc","Country or territory",'autocomplete="off" maxlength="80"')}</fieldset>
+ <fieldset><legend>Your consent</legend><label class="ck"><input type="checkbox" id="k1"> <span>I am this young person's parent or legal guardian, and they want this account.</span></label>
+ <label class="ck"><input type="checkbox" id="k2"> <span>I agree to Oileán keeping these details to give them a videos-only account, as explained in <a href="#privacy" data-privacy="1">how we look after your information</a>. I can withdraw at any time.</span></label></fieldset>
+ <p class="err" role="alert"></p><div class="formacts"><button class="btn sun" type="submit">Send the request</button></div></form>${signin}`)}
+const vClosed=()=>page(`<div class="card"><h1>Videos for ages 15 to 17</h1><p>We're getting these accounts ready. They aren't open yet, so please check back soon.</p><div class="formacts"><a class="btn" href="./index.html">Go to the main website</a></div></div>${signin}`);
+const vSent=m=>page(`<div class="card"><h1>Check your email</h1><p>We've sent a message to <b>${esc(m)}</b>. Open it and give your consent. Then we'll phone you.</p><p class="mute">Nothing after 10 minutes? Check your spam folder, or contact ${contact()}. We can't send a request for someone who already has an account.</p></div>`);
+function vParent(r){
+ const c=esc(r.child),btn=`<button class="btn danger" data-withdraw="1">${r.status==="new"?"No, delete this request":"Withdraw my consent"}</button>`;
+ if(r.status==="new")return page(`<div class="card"><h1>Your consent for ${c}</h1><p>Hi ${esc(r.parent)}. Someone using your email address asked for an account for ${c} (${esc(r.child_email)}).</p>${what}
+ <h2>What we keep</h2><p>Your name and email, and ${c}'s first name, email, month of birth, island and country. We keep your phone number only until we've spoken to you. <a href="#privacy" data-privacy="1">Read more</a>.</p><p>By choosing "I give my consent" you confirm that you are ${c}'s parent or legal guardian.</p><p class="err" role="alert"></p><div class="formacts"><button class="btn sun" data-consent="1">I give my consent</button>${btn}</div></div>`);
+ const [h,p]={confirmed:["Thank you. We'll phone you soon",`One of our safeguarding team, ${esc(r.lead||"")}${r.deputy?` or ${esc(r.deputy)}`:""}, will phone you for a short check. We'll never ask for a password, a payment or an identity document.`],approved:[`${c}'s account is approved`,`We've emailed ${c} a link to choose a password.`],active:[`${c} has a videos-only account`,"Your consent is in place."]}[r.status];
+ page(`<div class="card"><h1>${h}</h1><p>${p}</p><h2>Changed your mind?</h2><p>Withdrawing closes the account straight away and deletes ${c}'s details and yours.</p><p class="err" role="alert"></p><div class="formacts">${btn}</div></div>`)}
+const vInvite=r=>page(`<form class="card" id="jf" novalidate><h1>Hi ${esc(r.name)}, choose a password</h1><p>Your account is for watching our educational videos. There's no chat and no profile, and other people can't see you.</p>
+ <h2>Good to know</h2><ul><li>We keep your first name, email, month of birth, island and country.</li><li>We never send you private messages. If someone says they're from the Island Youth Network and messages you, tell an adult you trust, and tell us.</li><li>You can delete your account at any time.</li></ul>
+ <div class="fld"><label for="je">Your email</label><input id="je" type="email" value="${esc(r.email)}" autocomplete="username" readonly></div><div class="fld"><label for="jp">Password</label><input id="jp" type="password" autocomplete="new-password" minlength="8"><span class="help">At least 8 characters.</span></div>
+ <label class="ck"><input type="checkbox" id="ja"> <span>I want this account, and I've read <a href="#privacy" data-privacy="1">how my information is looked after</a>.</span></label><p class="err" role="alert"></p><div class="formacts"><button class="btn sun" type="submit">Start watching</button></div></form>`);
+const vGone=()=>page(`<div class="card"><h1>This link no longer works</h1><p>It may have been used already, or it has expired. If you need help, contact ${contact()}.</p><div class="formacts"><a class="btn" href="./youth.html">Go to the start</a></div></div>`);
+function vVideos(m){
+ $("out").hidden=!!ex;
+ page(`${m.turned_18?`<div class="card"><h1>You're 18, ${esc(m.name)}</h1><p>You can now join the full Island Youth Network, with the community, meetings and opportunities. First we delete this account, then you sign up as a new member. It's your choice.</p><div class="formacts"><button class="btn sun" data-leave="join">Delete this account and join the network</button></div></div>`:""}
+ <div class="bar" style="margin:${m.turned_18?"20px":"0"} 0 14px"><h1>Hi ${esc(m.name)}</h1></div>${talks.length?talks.map(t=>`<article class="card vid"><button class="play" data-play="${esc(t.id)}"${t.video_url?"":" disabled"}><span>${t.video_url?"Play":"Coming soon"}</span></button><div class="b"><h2>${esc(t.title)}</h2><p class="mute">${[t.speaker,t.duration_min?t.duration_min+" minutes":""].filter(Boolean).map(esc).join(" · ")}</p>${t.summary?`<p>${esc(t.summary)}</p>`:""}</div></article>`).join(""):'<div class="card"><h2 style="margin:0">Videos are on the way</h2><p>We haven\'t added any for your age group yet. Please check back soon.</p></div>'}
+ <div class="card"><h2 style="margin:0">Your account</h2><p>Your parent or guardian can withdraw consent at any time. You can also delete the account yourself.</p><div class="formacts"><button class="btn danger" data-leave="1">Delete my account</button></div></div>`)}
+function vPrivacy(){page(`<div class="card"><h1>How we look after your information</h1><p>This is about the accounts for ages 15 to 17. Oileán Leaders Programme CLG, 2 Beacon Hill, Nerano Road, Dalkey, Dublin, Ireland, runs the Island Youth Network and is responsible for this information.</p>
+ <h2>What we keep, and why</h2><ul><li><b>About the young person:</b> first name, email, month and year of birth, island and country. We need these to check their age, make the account and count how many young people we reach.</li><li><b>About the parent or guardian:</b> name and email, so we can show who gave consent and contact them. We use the phone number for one call and then delete it.</li><li><b>Dates:</b> when consent was asked for, given and checked, and the last sign-in.</li></ul>
+ <h2>Who sees it</h2><p>Only our safeguarding people see names and contact details. The rest of the team sees numbers only. Members and visitors see nothing. We don't sell it, use it for advertising or send newsletters.</p>
+ <h2>Services we use</h2><p>Supabase stores accounts in Ireland. Titan sends our email. GitHub hosts the website, and jsDelivr and Google Fonts deliver parts of the page. Videos play from YouTube or Vimeo, or from a file. When you press play, that company receives your internet (IP) address and may use cookies. Nothing loads from them until you press play. Some of these companies may handle data outside the EU, with the safeguards that EU law requires.</p>
+ <h2>Our legal reason</h2><p>Consent: the parent's or guardian's, and the young person's own. Either of you can withdraw at any time.</p>
+ <h2>How long we keep it</h2><ul><li>An unconfirmed request is deleted after 14 days.</li><li>If the account is deleted or consent is withdrawn, the details are deleted straight away. We keep only the dates, with no names. Emails already in our mailbox stay until we clear them.</li><li>When the young person turns 18 we email them. If they do nothing, we delete the account 60 days later.</li></ul>
+ <h2>Your rights</h2><p>You can ask to see, correct or delete this information, or limit how we use it. Email ${contact()} and we'll reply within one month. You can also complain to Ireland's <a href="https://www.dataprotection.ie" target="_blank" rel="noopener">Data Protection Commission</a>.</p>
+ <div class="formacts"><button class="btn" data-back="1">Back</button></div></div>`)}
+/* the player loads only when someone presses play */
+function embed(u){let m;
+ if(m=u.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{6,})/))return`<iframe src="https://www.youtube-nocookie.com/embed/${m[1]}?rel=0&autoplay=1" title="Video" allow="autoplay; encrypted-media; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+ if(m=u.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/(\w+))?/))return`<iframe src="https://player.vimeo.com/video/${m[1]}?dnt=1&autoplay=1${m[2]?"&h="+m[2]:""}" title="Video" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+ if(/^https:\/\/[^"<>\s]+\.(mp4|webm|m4v)(\?|$)/i.test(u))return`<video src="${esc(u)}" controls autoplay></video>`;return""}
+async function start(){
+ const h=location.hash.slice(1),[k,t]=h.split("=");
+ if(ex){info=TEST;foot();
+  return ({sent:()=>vSent("parent@example.com"),parent:()=>vParent({status:"new",parent:"Example Parent",child:"Example",child_email:"young.person@example.com"}),invite:()=>vInvite({name:"Example",email:"young.person@example.com"}),
+   videos:()=>{talks=[{id:1,title:"An example video",speaker:"Example Speaker",duration_min:8,summary:"A short description of what the video teaches.",video_url:""}];vVideos({name:"Example"})},privacy:vPrivacy}[ex]||vForm)()}
+ if(!(CFG.url&&CFG.anonKey))return vClosed();
+ sb=sb||window.supabase.createClient(CFG.url,CFG.anonKey);
+ info=await rpc("youth_info");foot();
+ if(h==="privacy")return vPrivacy();
+ if(k==="parent"&&t){token=t;const r=await rpc("youth_parent",{p_token:t,p_action:"view"});return r?vParent(r):vGone()}
+ if(k==="invite"&&t){token=t;const r=await rpc("youth_invite",{p_token:t});return r?vInvite(r):vGone()}
+ const {data:{session}}=await sb.auth.getSession();
+ if(session){const me=await rpc("youth_me");if(!me){location.replace("./index.html");return}
+  const q=await sb.from("talks").select("id,title,speaker,duration_min,summary,video_url").eq("youth",true).order("created_at",{ascending:false});if(q.error)throw q.error;talks=q.data;info={...info,...me};foot();return vVideos(me)}
+ $("out").hidden=true;info.open?vForm():vClosed();
+}
+const sure=b=>{if(b.dataset.sure)return true;b.dataset.sure=1;const o=b.textContent;b.textContent="Tap again to confirm";setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent=o}},4000);return false};
+async function busy(b,fn){const box=b.closest(".card"),er=box&&box.querySelector(".err");if(er)er.textContent="";b.disabled=true;
+ try{await fn()}catch(x){if(er){er.textContent=say(x);er.scrollIntoView({block:"center"})}else{const t=$("toast");t.textContent=say(x);t.style.display="block";setTimeout(()=>t.style.display="none",4000)}}finally{b.disabled=false}}
+document.addEventListener("click",e=>{const g=k=>e.target.closest(`[data-${k}]`);let b;
+ if(g("privacy")){e.preventDefault();if($("rf")||$("jf"))window.open(ex?"?example=privacy":"./youth.html#privacy","_blank");else vPrivacy();return} /* keep a half-filled form */
+ if(g("back")){if(history.length<2||location.hash==="#privacy")history.replaceState(null,"",location.pathname+location.search);start().catch(fail);return}
+ if(e.target.id==="out"){sb.auth.signOut().then(start).catch(fail);return}
+ if(b=g("play")){const t=talks.find(x=>String(x.id)===b.dataset.play),h=t&&t.video_url&&embed(t.video_url);if(h){const d=document.createElement("div");d.className="play";d.innerHTML=h;b.replaceWith(d)}else if(t&&/^https:/.test(t.video_url||""))window.open(t.video_url,"_blank","noopener");return}
+ if(b=g("consent")){busy(b,async()=>vParent(ex?{status:"confirmed",parent:"Example Parent",child:"Example",lead:TEST.lead,deputy:TEST.deputy}:await rpc("youth_parent",{p_token:token,p_action:"confirm"})||{status:"gone"}));return}
+ if(b=g("withdraw")){if(sure(b))busy(b,async()=>{if(!ex)await rpc("youth_parent",{p_token:token,p_action:"withdraw"});page('<div class="card"><h1>Done. It\'s closed</h1><p>We\'ve deleted the details, and any account can no longer be used.</p></div>')});return}
+ if(b=g("leave")){if(sure(b))busy(b,async()=>{const join=b.dataset.leave==="join";if(!ex){await rpc("youth_leave");await sb.auth.signOut({scope:"local"})}if(join){location.href="./index.html#join";return}$("out").hidden=true;page('<div class="card"><h1>Your account is deleted</h1><p>Thanks for watching. You\'re welcome back any time.</p></div>')});return}
+ if(b=g("forgot")){busy(b,async()=>{const m=$("le").value.trim();if(!m)throw new Error("Type your email first, then choose Forgot password.");const {error}=await sb.auth.resetPasswordForEmail(m,{redirectTo:location.href.replace(/youth\.html.*/,"")});if(error)throw error;throw new Error("If there's an account for that email, we've sent a link to choose a new password.")});return}
+});
+document.addEventListener("submit",e=>{e.preventDefault();const f=e.target,b=f.querySelector("[type=submit]"),v=i=>$(i).value.trim();
+ if(f.id==="lf"&&!ex)busy(b,async()=>{const {error}=await sb.auth.signInWithPassword({email:v("le"),password:$("lp").value});if(error)throw error;history.replaceState(null,"",location.pathname);await start()});
+ if(f.id==="rf")busy(b,async()=>{
+  for(const i of ["pn","pe","pp","cn","ce","bm","by","ci","cc"])if(!v(i)){$(i).focus();throw new Error("Please fill in every box.")}
+  if(!$("k1").checked||!$("k2").checked)throw new Error("Please tick both boxes to give your consent.");
+  const p={parent_name:v("pn"),parent_email:v("pe"),parent_phone:v("pp"),relation:v("pr"),child_name:v("cn"),child_email:v("ce"),birth_month:`${v("by")}-${v("bm")}`,island:v("ci"),country:v("cc"),consent:true};
+  if(!ex)await rpc("youth_request",{p});vSent(p.parent_email)});
+ if(f.id==="jf")busy(b,async()=>{const password=$("jp").value,agree=$("ja").checked;
+  if(password.length<8)throw new Error("Please choose a password of at least 8 characters.");if(!agree)throw new Error("Please tick the box if you want this account.");
+  if(ex){location.search="?example=videos";return}
+  const r=await fetch(CFG.url+"/functions/v1/youth",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.anonKey},body:JSON.stringify({action:"join",token,password,agree})}),d=await r.json();
+  if(!r.ok)throw new Error(d.error);const {error}=await sb.auth.signInWithPassword({email:d.email,password});if(error)throw error;history.replaceState(null,"",location.pathname);await start()});
+});
+addEventListener("hashchange",()=>start().catch(fail));
+const fail=e=>page(`<div class="card"><h1>This page didn't load</h1><p class="err">${esc(say(e))}</p><div class="formacts"><a class="btn" href="">Try again</a></div></div>`);
+start().catch(fail);
+}
+</script>
+</body>
+</html>

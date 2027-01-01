@@ -99,9 +99,9 @@ const REGIONS=["Ireland","Europe","Global","Commonwealth","SIDS"];
 /* field types: text, textarea, url, date, number, select, bool, lines (array of text), links (array of {label,url}), image (url + upload) */
 const S={
  talks:{label:"Talks",one:"talk",table:"talks",order:["created_at",false],
-  line:r=>[r.title,[r.speaker,r.topic,r.duration_min?r.duration_min+" min":""].filter(Boolean).join(" · "),[r.sample?'<span class="tag warn">Sample</span>':"",r.published===false?'<span class="tag warn">Hidden</span>':"",r.video_url?"":'<span class="tag warn">No video yet</span>'].join("")],
+  line:r=>[r.title,[r.speaker,r.topic,r.duration_min?r.duration_min+" min":""].filter(Boolean).join(" · "),[r.sample?'<span class="tag warn">Sample</span>':"",r.published===false?'<span class="tag warn">Hidden</span>':"",r.youth?'<span class="tag ok">Ages 15 to 17 too</span>':"",r.video_url?"":'<span class="tag warn">No video yet</span>'].join("")],
   help:"For members-only talks, host the video on Vimeo with privacy limited to your site's address. Unlisted YouTube links work too, but anyone with the link can watch.",
-  fields:[{k:"title",l:"Title",req:1},{k:"speaker",l:"Speaker",req:1},{k:"speaker_role",l:"Speaker's role or organisation"},{k:"topic",l:"Topic",def:"General",help:"e.g. UN processes, Funding, Ocean"},{k:"video_url",l:"Video link",t:"url",help:"YouTube, Vimeo or a link to an .mp4 file"},{k:"duration_min",l:"Length in minutes",t:"number"},{k:"recorded_on",l:"Recorded on",t:"date"},{k:"summary",l:"Summary",t:"textarea"},{k:"key_points",l:"Key points",t:"lines",help:"One per line"},{k:"resources",l:"Resources",t:"links",help:"Slides, reading or links. Upload a PDF or add a link."},{k:"published",l:"Show to members",t:"bool",def:true},{k:"sample",l:"Mark as sample",t:"bool",def:false}]},
+  fields:[{k:"title",l:"Title",req:1},{k:"speaker",l:"Speaker",req:1},{k:"speaker_role",l:"Speaker's role or organisation"},{k:"topic",l:"Topic",def:"General",help:"e.g. UN processes, Funding, Ocean"},{k:"video_url",l:"Video link",t:"url",help:"YouTube, Vimeo or a link to an .mp4 file"},{k:"duration_min",l:"Length in minutes",t:"number"},{k:"recorded_on",l:"Recorded on",t:"date"},{k:"summary",l:"Summary",t:"textarea"},{k:"key_points",l:"Key points",t:"lines",help:"One per line"},{k:"resources",l:"Resources",t:"links",help:"Slides, reading or links. Upload a PDF or add a link."},{k:"published",l:"Show to members",t:"bool",def:true},{k:"youth",l:"Also show to ages 15 to 17 (only tick if it suits them and the speaker agrees)",t:"bool",def:false},{k:"sample",l:"Mark as sample",t:"bool",def:false}]},
  events:{label:"Events",one:"event",table:"events",order:["starts_on",false],
   sort:(a,b)=>{const t=new Date().toLocaleDateString("en-CA"),p=r=>(r.ends_on||r.starts_on)<t;return p(a)-p(b)||(p(a)?-1:1)*(a.starts_on<b.starts_on?-1:a.starts_on>b.starts_on?1:0)},
   line:r=>[r.title,[fmtD(r.starts_on),r.place].filter(Boolean).join(" · "),new Date(r.ends_on||r.starts_on)<new Date(new Date().toDateString())?'<span class="tag">Past</span>':'<span class="tag ok">Upcoming</span>'],
@@ -129,7 +129,7 @@ const S={
   line:r=>[r.title,[r.tag,r.source,fmtD(r.published_on)].filter(Boolean).join(" · "),""],img:r=>r.image_url,
   fields:[{k:"title",l:"Headline",req:1},{k:"tag",l:"Label",def:"News",help:"Short label, e.g. Network, EU, COP31"},{k:"summary",l:"Summary",t:"textarea"},{k:"source",l:"Source",def:"Oileán"},{k:"url",l:"Link to the full story",t:"url"},{k:"image_url",l:"Image (optional)",t:"image"},{k:"published_on",l:"Date",t:"date",def:()=>new Date().toISOString().slice(0,10)}]}
 };
-const TABS=[["reports","Reports"],["announcements","Announcements"],["talks","Talks"],["events","Events"],["opportunities","Opportunities"],["news","News"],["islands","Island Guesser"],["front","Front page"],["known_islands","Recognised islands"],["banned_words","Banned words"],["members","Members"],["files","Files"]];
+const TABS=[["reports","Reports"],["announcements","Announcements"],["talks","Talks"],["events","Events"],["opportunities","Opportunities"],["news","News"],["islands","Island Guesser"],["front","Front page"],["known_islands","Recognised islands"],["banned_words","Banned words"],["members","Members"],["youth","Ages 15 to 17"],["files","Files"]];
 
 /* ---------- start ---------- */
 async function start(){
@@ -170,6 +170,7 @@ async function load(key){
  if(key==="reports"){const q=()=>sb.from("reports").select("*,reporter:profiles!reports_reporter_id_fkey(name),message:messages!reports_message_id_fkey(id,body,author_name,author_island,created_at,removed,channel:channels(name))");
   const [o,d]=await Promise.all([q().eq("status","open").order("created_at",{ascending:false}),q().neq("status","open").order("created_at",{ascending:false}).limit(30)]);
   if(o.error)throw o.error;if(d.error)throw d.error;data.reports=o.data;data.reviewed=d.data;openReports=o.data.length;drawTabs();return}
+ if(key==="youth"){const {data:y,error}=await sb.rpc("youth_team");if(error)throw error;data.youth=y;return}
  if(key==="members"){const [p]=await Promise.all([sb.from("profiles").select("*").order("created_at",{ascending:false})]);if(p.error)throw p.error;data.members=p.data;
   const cp=await sb.from("channel_people").select("*").eq("channel_id","leadership").order("added_at",{ascending:true});data.lead=cp.data||[];
   const q=await sb.rpc("review_queue");data.queue=q.data||[];
@@ -181,7 +182,7 @@ async function load(key){
 async function render(){
  $("main").innerHTML=`<p class="empty">Loading…</p>`;
  try{await load(tab)}catch(e){$("main").innerHTML=`<p class="err">${esc(friendly(e))}</p>`;return}
- const v={reports:vReports,announcements:vAnn,front:vFront,members:vMembers,files:vFiles}[tab];
+ const v={reports:vReports,announcements:vAnn,front:vFront,members:vMembers,youth:vYouth,files:vFiles}[tab];
  $("main").innerHTML=v?v():(editing?vForm(tab):vList(tab));
 }
 const pubUrl=name=>sb.storage.from("uploads").getPublicUrl(name).data.publicUrl;
@@ -292,6 +293,25 @@ function vLead(all,lead,inLead){
  <div class="list">${lead.map(x=>{const m=all.find(y=>y.id===x.user_id)||{name:"Member",island:""};return `<div class="item"><div class="txt"><b>${esc(m.name)}</b><span class="meta">${esc(m.island)}${x.manager?" · chooses who is in Leadership":` · added ${esc(fmtD(x.added_at))}`}</span></div><div class="acts">${x.manager?"":`<button class="btn sm danger" data-unlead="${x.user_id}">Remove from Leadership</button>`}</div></div>`}).join("")}</div>
  <p style="margin-top:14px"><a href="./index.html#community-leadership">Open the Leadership channel</a></p>`;
 }
+/* ---------- ages 15 to 17: videos-only accounts ---------- */
+function vYouth(){
+ const y=data.youth,s=y.settings||{},rs=y.requests||[],by=st=>rs.filter(r=>r.status===st),n=(x,l)=>`<div class="card" style="text-align:center"><b style="font:700 1.6rem Archivo,sans-serif;display:block">${x}</b><span class="help" style="color:var(--mute);font-size:.86rem">${l}</span></div>`;
+ const row=r=>`<div class="item"><div class="txt"><b>${esc(r.child_name)}</b><span class="meta">Born ${esc(new Date(r.birth_month+"T12:00:00").toLocaleDateString("en-IE",{month:"long",year:"numeric"}))} · ${esc(r.island)}, ${esc(r.country)} · ${esc(r.child_email)}</span><span class="meta">${r.relation==="guardian"?"Guardian":"Parent"}: ${esc(r.parent_name)} · ${esc(r.parent_email)}</span>${r.status==="confirmed"?`<span class="meta"><b style="display:inline">Phone: <a href="tel:${esc(r.parent_phone.replace(/[^+\d]/g,""))}">${esc(r.parent_phone)}</a></b></span>`:""}
+  <div style="margin-top:4px">${r.island_check==="recognised"?'<span class="tag ok">Island recognised</span>':'<span class="tag warn">Island not recognised: please check</span>'}<span class="tag">${{new:"Asked",confirmed:"Parent confirmed",approved:"Approved",active:"Joined"}[r.status]} ${esc(fmtD(r.activated_at||r.checked_at||r.confirmed_at||r.requested_at))}</span></div>
+  ${r.status==="confirmed"?`<label class="ck"><input type="checkbox" id="yc-${r.id}"> I phoned and spoke to the parent or guardian</label>`:""}</div>
+  <div class="acts">${r.status==="confirmed"?`<button class="btn sm sun" data-youth="${r.id}|approve">Approve</button>`:""}<button class="btn sm danger" data-youth="${r.id}|${r.status==="new"||r.status==="confirmed"?"decline":"close"}">${r.status==="new"?"Delete":r.status==="confirmed"?"Decline":"Close account"}</button></div></div>`;
+ const sec=(t,st,e)=>{const l=by(st);return l.length||e?`<h2 style="font-size:1.05rem;margin:22px 0 10px">${t}${l.length?` (${l.length})`:""}</h2><div class="list">${l.map(row).join("")||`<p class="empty">${e}</p>`}</div>`:""};
+ return `<div class="bar"><h1>Ages 15 to 17</h1>${y.open?'<span class="tag ok">Open</span>':'<span class="tag warn">Switched off: nobody can ask for an account yet</span>'}</div>
+ <p class="note">These accounts only show the videos ticked "Also show to ages 15 to 17" in Talks. They aren't members: no chat, profile, members list or meetings.</p>
+ <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">${n(y.active,"accounts")}${n(y.seen_30d,"signed in, last 30 days")}${n(y.islands,"islands")}${n(y.videos,"videos for them")}</div>
+ ${y.checker?`${s.last_error?`<p class="err">Emails are having trouble: ${esc(s.last_error)}. They will be tried again within 30 minutes.</p>`:""}
+ ${sec("To check","confirmed","No one is waiting. You get an email when a parent confirms.")}${by("confirmed").length?`<div class="card" style="margin-top:10px"><b>On the call</b><ol style="margin:8px 0 0;padding-left:22px"><li>Say who you are and why you're calling. Don't ask for identity documents.</li><li>Ask them to tell you the young person's first name and month of birth. Don't read them out.</li><li>Ask if they are the parent or legal guardian, and if they gave consent by email.</li><li>Say what the account does: videos only, no chat. Say they can withdraw at any time.</li><li>If anything doesn't feel right, decline it.</li></ol></div>`:""}
+ ${sec("Waiting for the parent's email consent","new")}${sec("Approved, hasn't chosen a password yet","approved")}${sec("Accounts","active")}
+ <form class="card" id="yf" style="margin-top:24px"><h2 style="font-size:1.05rem">Safeguarding people and the on switch</h2><p style="color:var(--mute);margin:6px 0 0">Families see these names and the first email.</p>
+ <div class="grid2"><div class="fld"><label for="yl">Safeguarding person</label><input id="yl" value="${esc(s.lead_name||"")}"></div><div class="fld"><label for="yle">Their email</label><input id="yle" type="email" value="${esc(s.lead_email||"")}"></div><div class="fld"><label for="yd">Deputy</label><input id="yd" value="${esc(s.deputy_name||"")}"></div><div class="fld"><label for="yde">Deputy's email (not shown)</label><input id="yde" type="email" value="${esc(s.deputy_email||"")}"></div></div>
+ <div class="fld"><label for="ys">Link to the child safeguarding statement</label><input id="ys" type="url" value="${esc(s.statement_url||"")}" placeholder="https://..."><span class="help">Upload the PDF in Files, copy its link and paste it here.</span></div>
+ <label class="ck"><input type="checkbox" id="yo"${y.open?" checked":""}> Open: parents can ask for accounts</label><p class="err" id="yerr"></p><div class="formacts"><button class="btn pri" type="submit">Save</button><a class="btn" href="./youth.html?example=form" target="_blank" rel="noopener">See an example</a></div></form>`:'<p class="empty">Only the safeguarding people can see names and approve accounts.</p>'}`;
+}
 /* ---------- files ---------- */
 function vFiles(){
  const rows=data.files||[];
@@ -316,6 +336,7 @@ document.addEventListener("click",async e=>{
  if(el=g("delmsg")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.from("messages").delete().eq("id",el.dataset.delmsg);if(error)throw error},"Deleted");return}
  if(el=g("mf")){mf=el.dataset.mf;$("main").innerHTML=vMembers();return}
  if(el=g("approve")){const [id,st]=el.dataset.approve.split("|");if(st==="declined"&&!confirmed(el))return;run(async()=>{const {error}=await sb.from("profiles").update({status:st}).eq("id",id);if(error)throw error},st==="approved"?"Approved. They have full access now.":"Declined.");return}
+ if(el=g("youth")){const [id,act]=el.dataset.youth.split("|"),c=$("yc-"+id);if(act!=="approve"&&!confirmed(el))return;run(async()=>{const {error}=await sb.rpc("youth_review",{p_id:id,p_action:act,p_called:!!(c&&c.checked)});if(error)throw error},act==="approve"?"Approved. We're emailing both of them.":"Done. Their details are deleted.");return}
  if(el=g("unlead")){if(!confirmed(el))return;run(async()=>{const {error}=await sb.from("channel_people").delete().eq("channel_id","leadership").eq("user_id",el.dataset.unlead);if(error)throw error},"Removed from Leadership");return}
  if(el=g("role")){if(!confirmed(el))return;const [id,role]=el.dataset.role.split("|");run(async()=>{const {error}=await sb.from("profiles").update({role}).eq("id",id);if(error)throw error},role==="team"?"Added to the team":"Removed from the team");return}
  if(el=g("rep")){const [rid,action,mid]=el.dataset.rep.split("|");run(async()=>{
@@ -336,6 +357,7 @@ document.addEventListener("change",async e=>{
 document.addEventListener("submit",async e=>{
  e.preventDefault();const f=e.target;
  if(f.id==="lf"){$("lerr").textContent="";const {data:d,error}=await sb.auth.signInWithPassword({email:$("le").value.trim(),password:$("lp").value});if(error){$("lerr").textContent=friendly(error);return}await afterLogin(d.session);return}
+ if(f.id==="yf"){const {error}=await sb.rpc("youth_settings",{p:{open:$("yo").checked,lead_name:$("yl").value,lead_email:$("yle").value,deputy_name:$("yd").value,deputy_email:$("yde").value,statement_url:$("ys").value}});if(error){$("yerr").textContent=friendly(error);return}toast("Saved");render();return}
  if(f.id==="leadf"){const u=$("lead-u").value;if(!u)return;run(async()=>{const {error}=await sb.from("channel_people").insert({channel_id:"leadership",user_id:u});if(error)throw error},"Added. They can see the Leadership channel now.");return}
  if(f.id==="jf"){const url=$("jl").value.trim()||null;if(url&&!/^https:\/\//.test(url)){$("jerr").textContent="The link should start with https://";return}
   run(async()=>{const {error}=await sb.from("meeting_link").upsert({one:true,url,updated_at:new Date().toISOString()});if(error)throw error},url?"Saved. Members can see it on every meeting now.":"Joining link removed");return}
