@@ -1603,7 +1603,7 @@ function homeClick(e){
  if(el=g("hisl")){const id=+el.dataset.hisl;H.sel=H.sel===id?null:id;rerender();if(H.sel){const p=$("hpop");if(p){const b=p.querySelector("a,button");b&&b.focus({preventScroll:true})}}return true}
  if(el=g("hcl")){const c=h_clusters().out[+el.dataset.hcl];if(c)hmapExpand(c);return true}
  if(el=g("hsel")){const id=+el.dataset.hsel||null;H.sel=id;const i=id&&H.map.islands.find(x=>x.id===id);if(i)hmapFocus(i);rerender();return true}
- if(el=g("hplay")){H.playing=String(el.dataset.hplay);rerender();const f=document.querySelector(".h-player iframe,.h-player video");if(f)f.focus();return true}
+ if(el=g("hplay")){H.playing=String(el.dataset.hplay);rerender();const f=document.querySelector(".h-player iframe,.h-player video");if(f){f.focus();if(f.dataset.pv){f.dataset.go=1;if(f.src)f.play().catch(()=>{})}}return true}
  if(el=g("hopp")){H.oppTab=el.dataset.hopp;rerender();const t=document.querySelector(`[data-hopp="${H.oppTab}"]`);if(t)t.focus();return true}
  if(el=g("hiotd")){H.iotd=!H.iotd;rerender();return true}
  if(el=g("hretry")){homeLoad(true);return true}
@@ -1678,7 +1678,19 @@ function vLearn(sub){
  ${isTeam()?`<div class="card" style="margin-top:22px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b>Add a talk</b><p class="mute">Paste a YouTube, Vimeo or video file link. Members discuss each talk underneath it.</p></div><button class="btn sun" data-talkedit="new">${IC.plus} Add a talk</button></div>`:""}
  <div class="card" style="margin-top:22px"><b>Got an idea for a talk?</b><p class="mute" style="margin-top:4px">Suggest a speaker or topic in <a href="#community-learning"># Learning circle</a>.</p></div>`;
 }
+/* private talk videos: a short-lived link is fetched for signed-in members, and the place reached is kept when the page redraws */
+const PV={url:{},at:{}};
+function pvTag(n){const c=PV.url[n],ok=c&&c.exp>Date.now();if(!ok)pvLoad(n);
+ return `<video ${ok?`src="${esc(c.u)}"`:""} data-pv="${esc(n)}" poster="assets/talks/${esc(n.replace(/\.mp4$/i,""))}.jpg" controls playsinline controlsList="nodownload" preload="metadata" aria-label="Talk video"></video>`}
+async function pvLoad(n){if(!LIVE||PV.url[n]==="wait")return;PV.url[n]="wait";
+ const {data,error}=await sb.storage.from("talks").createSignedUrl(n,14400);
+ if(error||!data){delete PV.url[n];toast("The video couldn't be loaded. Please refresh the page and try again.");return}
+ PV.url[n]={u:data.signedUrl,exp:Date.now()+12e6};
+ document.querySelectorAll("video[data-pv]").forEach(v=>{if(v.dataset.pv===n&&!v.src){v.src=data.signedUrl;if(v.dataset.go)v.play().catch(()=>{})}})}
+document.addEventListener("timeupdate",e=>{const n=e.target.dataset&&e.target.dataset.pv;if(n&&e.target.currentTime>0)PV.at[n]=e.target.ended?0:e.target.currentTime},true);
+document.addEventListener("loadedmetadata",e=>{const v=e.target,n=v.dataset&&v.dataset.pv;if(n&&PV.at[n])v.currentTime=PV.at[n]},true);
 function embed(url){
+ const pv=/^private:([\w.-]+)$/.exec(url||"");if(pv)return pvTag(pv[1]);
  const u=safeUrl(url);if(!u)return"";let m;
  if(m=u.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{6,})/))return `<iframe src="https://www.youtube-nocookie.com/embed/${m[1]}?rel=0" title="Talk video" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
  if(m=u.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/(\w+))?/))return `<iframe src="https://player.vimeo.com/video/${m[1]}${m[2]?"?h="+m[2]:""}" title="Talk video" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>`;
@@ -1842,7 +1854,7 @@ function talkModal(id){const t=id==="new"?{}:C.talks.find(x=>String(x.id)===Stri
  openModal(`<h2 id="mt">${id==="new"?"Add a talk":"Edit talk"}</h2><form id="tkf" data-id="${esc(id==="new"?"":t.id)}" novalidate>
  <div class="fld"><label for="tk-t">Title</label><input id="tk-t" maxlength="160" value="${esc(id==="new"?"":t.title)}"></div>
  <div class="fld"><label for="tk-s">Speaker</label><input id="tk-s" maxlength="100" value="${esc(t.speaker||"")}"></div><div class="fld"><label for="tk-r">Speaker's role or organisation</label><input id="tk-r" maxlength="120" value="${esc(t.speaker_role||"")}"></div>
- <div class="fld"><label for="tk-v">Video link</label><input id="tk-v" type="url" placeholder="YouTube, Vimeo or .mp4 link" value="${esc(t.video_url||"")}"><span class="mute">For members-only talks, use a Vimeo video set to play only on your app's address, not a public YouTube link.</span></div>
+ <div class="fld"><label for="tk-v">Video link</label><input id="tk-v" type="url" placeholder="YouTube, Vimeo or .mp4 link" value="${esc(t.video_url||"")}"><span class="mute">For members-only talks, upload the video under Talks in the content manager. A YouTube link can be watched by anyone who has it.</span></div>
  <div class="fld"><label for="tk-p">Topic</label><input id="tk-p" maxlength="60" value="${esc(t.topic||"")}" placeholder="e.g. UN processes, Funding, Ocean"></div>
  <div class="fld"><label for="tk-m">Length in minutes</label><input id="tk-m" type="number" min="1" max="600" value="${esc(t.duration_min||"")}"></div><div class="fld"><label for="tk-d">Recorded on</label><input id="tk-d" type="date" value="${esc(t.recorded_on||"")}"></div>
  <div class="fld"><label for="tk-su">Summary</label><textarea id="tk-su" rows="3" maxlength="800">${esc(id==="new"?"":t.summary||"")}</textarea></div>
@@ -2577,7 +2589,7 @@ document.addEventListener("submit",async e=>{
  if(f.id==="tkf"){const t={id:f.dataset.id||null,title:$("tk-t").value.trim(),speaker:$("tk-s").value.trim(),speaker_role:$("tk-r").value.trim()||null,video_url:$("tk-v").value.trim()||null,topic:$("tk-p").value.trim()||"General",duration_min:+$("tk-m").value||null,recorded_on:$("tk-d").value||null,summary:$("tk-su").value.trim(),
    key_points:$("tk-k").value.split("\n").map(s=>s.trim()).filter(Boolean),resources:$("tk-x").value.split("\n").map(s=>s.split("|").map(x=>x.trim())).filter(p=>p.length===2&&/^https:\/\//.test(p[1])).map(p=>({label:p[0],url:p[1]}))};
   if(!t.title||!t.speaker)return $("tk-err").textContent="Please add a title and speaker.";
-  if(t.video_url&&!/^https:\/\//.test(t.video_url))return $("tk-err").textContent="The video link should start with https://";
+  if(t.video_url&&!/^(https:\/\/|private:[\w.-]+$)/.test(t.video_url))return $("tk-err").textContent="The video link should start with https://";
   closeModal();act(()=>B.saveTalk(t),"Talk saved");return}
  if(f.id==="pf"){const fields={name:$("pf-n").value.trim(),island:$("pf-i").value.trim(),bio:$("pf-b").value.trim(),in_directory:$("pf-dir").checked,interests:[...document.querySelectorAll("[data-pint][aria-pressed=true]")].map(b=>b.dataset.pint)};
   if(!fields.name||!fields.island){toast("Please keep a name and island.");return}

@@ -91,6 +91,7 @@ the speaker, a summary and key points. Each talk gets its own discussion.
 Delete the three sample talks once you have real ones.
 Keeping talks members-only: the app only shows talks to signed-in members,
 but the video itself must be hosted privately too, or the link could be shared.
+- Uploaded under Talks in the content manager (best): private automatically.
 - Vimeo (paid plan): set the video's privacy to "Hide from Vimeo" and limit
   embedding to your app's address (for example app.oilean.ie). Paste the
   link including any privacy code, e.g. https://vimeo.com/123456789/abcdef.
@@ -158,7 +159,8 @@ What you can change, live, without touching Netlify:
 - Files: upload images and PDFs (50 MB max each) and copy their links
 
 Files are public to anyone with the link, so don't upload private documents.
-Put videos on Vimeo (privacy: only on your site's domain) or unlisted YouTube.
+Upload talk videos under Talks (.mp4, up to 50 MB each): only approved
+members can watch those.
 
 When do you still need to upload to Netlify? Only if the app's design or
 features change. Always use the existing site's Deploys tab and drag the

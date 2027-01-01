@@ -2309,3 +2309,24 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ===== Private videos for talks (January 2027) =====
+-- Members-only store. A talk points to its video with video_url = 'private:<file name>'.
+-- Approved members can open a video only when a talk they can see uses it; the team manages the files.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('talks', 'talks', false, 52428800, array['video/mp4'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "members watch talk videos" on storage.objects;
+create policy "members watch talk videos" on storage.objects for select to authenticated
+  using (bucket_id = 'talks' and ((select public.is_team()) or ((select public.is_member())
+    and exists (select 1 from public.talks t where t.published and t.video_url = 'private:' || objects.name))));
+drop policy if exists "team adds talk videos" on storage.objects;
+create policy "team adds talk videos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'talks' and (select public.is_team()));
+drop policy if exists "team replaces talk videos" on storage.objects;
+create policy "team replaces talk videos" on storage.objects for update to authenticated
+  using (bucket_id = 'talks' and (select public.is_team())) with check (bucket_id = 'talks' and (select public.is_team()));
+drop policy if exists "team deletes talk videos" on storage.objects;
+create policy "team deletes talk videos" on storage.objects for delete to authenticated
+  using (bucket_id = 'talks' and (select public.is_team()));

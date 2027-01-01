@@ -96,12 +96,12 @@ let sb=null,me=null,tab="announcements",editing=null,data={};
 
 const KINDS=["Funding","Exchanges and travel","Fellowships and training","Awards","Network","Conferences","Jobs","Delegations"];
 const REGIONS=["Ireland","Europe","Global","Commonwealth","SIDS"];
-/* field types: text, textarea, url, date, number, select, bool, lines (array of text), links (array of {label,url}), image (url + upload) */
+/* field types: text, textarea, url, date, number, select, bool, lines (array of text), links (array of {label,url}), image (url + upload), video (private upload or link) */
 const S={
  talks:{label:"Talks",one:"talk",table:"talks",order:["created_at",false],
   line:r=>[r.title,[r.speaker,r.topic,r.duration_min?r.duration_min+" min":""].filter(Boolean).join(" · "),[r.sample?'<span class="tag warn">Sample</span>':"",r.published===false?'<span class="tag warn">Hidden</span>':"",r.video_url?"":'<span class="tag warn">No video yet</span>'].join("")],
-  help:"For members-only talks, host the video on Vimeo with privacy limited to your site's address. Unlisted YouTube links work too, but anyone with the link can watch.",
-  fields:[{k:"title",l:"Title",req:1},{k:"speaker",l:"Speaker",req:1},{k:"speaker_role",l:"Speaker's role or organisation"},{k:"topic",l:"Topic",def:"General",help:"e.g. UN processes, Funding, Ocean"},{k:"video_url",l:"Video link",t:"url",help:"YouTube, Vimeo or a link to an .mp4 file"},{k:"duration_min",l:"Length in minutes",t:"number"},{k:"recorded_on",l:"Recorded on",t:"date"},{k:"summary",l:"Summary",t:"textarea"},{k:"key_points",l:"Key points",t:"lines",help:"One per line"},{k:"resources",l:"Resources",t:"links",help:"Slides, reading or links. Upload a PDF or add a link."},{k:"published",l:"Show to members",t:"bool",def:true},{k:"sample",l:"Mark as sample",t:"bool",def:false}]},
+  help:"Upload a video here and only approved members can watch it. YouTube and Vimeo links work too, but anyone with an unlisted YouTube link can watch.",
+  fields:[{k:"title",l:"Title",req:1},{k:"speaker",l:"Speaker",req:1},{k:"speaker_role",l:"Speaker's role or organisation"},{k:"topic",l:"Topic",def:"General",help:"e.g. UN processes, Funding, Ocean"},{k:"video_url",l:"Video",t:"video",help:"Upload an .mp4 of up to 50 MB (members only), or paste a YouTube or Vimeo link."},{k:"duration_min",l:"Length in minutes",t:"number"},{k:"recorded_on",l:"Recorded on",t:"date"},{k:"summary",l:"Summary",t:"textarea"},{k:"key_points",l:"Key points",t:"lines",help:"One per line"},{k:"resources",l:"Resources",t:"links",help:"Slides, reading or links. Upload a PDF or add a link."},{k:"published",l:"Show to members",t:"bool",def:true},{k:"sample",l:"Mark as sample",t:"bool",def:false}]},
  events:{label:"Events",one:"event",table:"events",order:["starts_on",false],
   sort:(a,b)=>{const t=new Date().toLocaleDateString("en-CA"),p=r=>(r.ends_on||r.starts_on)<t;return p(a)-p(b)||(p(a)?-1:1)*(a.starts_on<b.starts_on?-1:a.starts_on>b.starts_on?1:0)},
   line:r=>[r.title,[fmtD(r.starts_on),r.place].filter(Boolean).join(" · "),new Date(r.ends_on||r.starts_on)<new Date(new Date().toDateString())?'<span class="tag">Past</span>':'<span class="tag ok">Upcoming</span>'],
@@ -185,6 +185,31 @@ async function render(){
  $("main").innerHTML=v?v():(editing?vForm(tab):vList(tab));
 }
 const pubUrl=name=>sb.storage.from("uploads").getPublicUrl(name).data.publicUrl;
+/* private talk videos: only approved members can watch them */
+const MAXV=50*1024*1024;
+async function uploadVideo(file,name,say){
+ if(!/\.mp4$/i.test(file.name))throw new Error(`"${file.name}" isn't an .mp4 video.`);
+ if(file.size>MAXV)throw new Error(`"${file.name}" is ${Math.round(file.size/1048576)} MB. Videos can be up to 50 MB.`);
+ const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error("Please sign in again.");
+ await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open("POST",`${CFG.url}/storage/v1/object/talks/${encodeURIComponent(name)}`);
+  x.setRequestHeader("apikey",CFG.anonKey);x.setRequestHeader("authorization","Bearer "+session.access_token);x.setRequestHeader("content-type","video/mp4");x.setRequestHeader("x-upsert","true");x.setRequestHeader("cache-control","max-age=3600");
+  x.upload.onprogress=e=>{if(e.lengthComputable)say(Math.round(e.loaded/e.total*100))};
+  x.onload=()=>{if(x.status<300)return ok();let m="";try{m=JSON.parse(x.responseText).message}catch(_){}no(new Error(m||"The upload didn't work. Please try again."))};
+  x.onerror=()=>no(new Error("The connection dropped during the upload. Please try again."));x.send(file)});
+}
+const slugV=n=>n.toLowerCase().replace(/[^a-z0-9.\-]+/g,"-").replace(/-+/g,"-");
+async function uploadVideos(files){
+ const box=$("vstat"),inp=$("vu"),lines=[],show=t=>{box.textContent=[...lines,t].filter(Boolean).join("\n")};
+ inp.disabled=true;const done=[];
+ for(const f of files){const n=slugV(f.name);show(`${f.name}: starting…`);
+  try{await uploadVideo(f,n,p=>show(`${f.name}: ${p}%`));done.push("private:"+n);lines.push(`✓ ${f.name}`)}catch(x){lines.push(`✗ ${friendly(x)}`)}show("")}
+ inp.disabled=false;inp.value="";
+ const mine=(data.talks||[]).filter(r=>done.includes(r.video_url)),hidden=mine.filter(r=>r.published===false);
+ done.filter(u=>!mine.some(r=>r.video_url===u)).forEach(u=>lines.push(`To use ${u.slice(8)}, edit a talk and type ${u} in the Video box.`));show("");
+ if(hidden.length&&confirm(`Uploaded. Show ${hidden.length===1?"this talk":`these ${hidden.length} talks`} to members now?\n\n${hidden.map(r=>"• "+r.title).join("\n")}`)){
+  const {error}=await sb.from("talks").update({published:true}).in("id",hidden.map(r=>r.id));if(error){toast(friendly(error));return}
+  toast("Live. Members can watch now.");await render()}
+}
 async function upload(file){
  const clean=file.name.toLowerCase().replace(/[^a-z0-9.\-]+/g,"-").replace(/-+/g,"-");
  const name=new Date().toISOString().slice(0,10)+"-"+Math.random().toString(36).slice(2,7)+"-"+clean;
@@ -202,6 +227,7 @@ function vList(key){
  const s=S[key],rows=data[key]||[];
  return `<div class="bar"><h1>${s.label}</h1><button class="btn sun" data-new="1">+ Add ${s.one}</button></div>${s.help?`<p class="note">${esc(s.help)}</p>`:""}
  ${key==="events"?`<form class="card" id="jf" style="margin-bottom:16px"><div class="fld" style="margin-top:0"><label for="jl">Joining link for all network meetings</label><input id="jl" type="url" value="${esc(data.join)}" placeholder="https://..."><span class="help">Paste your Zoom link once and it appears on every meeting with a start time. Only signed-in members can see it.</span></div><p class="err" id="jerr"></p><div class="formacts"><button class="btn pri" type="submit">Save joining link</button></div></form>`:""}
+ ${key==="talks"?`<div class="card" style="margin-bottom:16px"><b>Upload videos</b><p class="note" style="margin:4px 0 10px">Choose one or more .mp4 files, up to 50 MB each. Keep this page open until they finish.</p><label class="btn pri">Choose videos<input type="file" id="vu" accept="video/mp4" multiple hidden></label><p id="vstat" role="status" style="white-space:pre-line;margin-top:10px"></p></div>`:""}
  <div class="list">${rows.length?rows.map(r=>{const [t,m,tags]=s.line(r);const img=s.img&&s.img(r);return `<div class="item">${img?`<img class="thumb" src="${esc(img)}" alt="">`:""}<div class="txt"><b>${esc(t)}</b><span class="meta">${esc(m)}</span><div style="margin-top:4px">${tags||""}</div></div><div class="acts">${key==="opportunities"&&r.status==="pending"?`<button class="btn sm sun" data-status="${r.id}|published">Publish</button>`:""}<button class="btn sm" data-edit="${r.id}">Edit</button><button class="btn sm danger" data-del="${r.id}">Delete</button></div></div>`}).join(""):`<p class="empty">Nothing here yet.</p>`}</div>`;
 }
 function fieldHTML(f,val){
@@ -211,6 +237,7 @@ function fieldHTML(f,val){
   case "textarea":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><textarea id="${id}">${esc(val||"")}</textarea>${help}</div>`;
   case "lines":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><textarea id="${id}">${esc((val||[]).join("\n"))}</textarea>${help}</div>`;
   case "links":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><textarea id="${id}" placeholder="Slides | https://...">${esc((val||[]).map(r=>`${r.label} | ${r.url}`).join("\n"))}</textarea><span class="help">One per line: name | link. ${esc(f.help||"")}</span><div class="uploadrow"><label class="btn sm">Upload a PDF or image<input type="file" data-addlink="${id}" accept="application/pdf,image/*" hidden></label></div></div>`;
+  case "video":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><input id="${id}" type="text" value="${esc(val||"")}" placeholder="https://... or upload"><div class="uploadrow"><label class="btn sm">Upload a video<input type="file" data-setvid="${id}" accept="video/mp4" hidden></label><span id="${id}-s" role="status"></span></div>${help}</div>`;
   case "image":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><input id="${id}" type="url" value="${esc(val||"")}" placeholder="https://..."><div class="uploadrow">${val?`<img class="thumb" src="${esc(val)}" alt="">`:""}<label class="btn sm">Upload an image<input type="file" data-setimg="${id}" accept="image/*" hidden></label></div>${help}</div>`;
   case "bool":return `<label class="ck"><input type="checkbox" id="${id}"${val?" checked":""}> ${esc(f.l)}</label>`;
   case "select":return `<div class="fld"><label for="${id}">${esc(f.l)}</label><select id="${id}">${f.opts.map(o=>`<option value="${esc(o)}"${o===val?" selected":""}>${esc((f.labels&&f.labels[o])||o)}</option>`).join("")}</select>${help}</div>`;
@@ -234,6 +261,7 @@ function readForm(key){
   if(key==="banned_words"&&typeof v==="string")v=v.toLowerCase();
   if(f.count&&v.length!==f.count)throw new Error(`"${f.l}" needs exactly ${f.count} lines. You have ${v.length}.`);
   if((f.t==="url"||f.t==="image")&&v&&!/^https:\/\//.test(v))throw new Error(`"${f.l}" should start with https://`);
+  if(f.t==="video"&&v&&!/^(https:\/\/|private:[\w.-]+$)/.test(v))throw new Error(`"${f.l}" should be an uploaded video or a link starting with https://`);
   if(f.t==="irishtime"&&v)v=irishToUtc(out.starts_on,v);
   out[f.k]=v}
  if(out.ends_on&&out.starts_on&&out.ends_on<out.starts_on)throw new Error("The last day is before the first day.");
@@ -296,7 +324,7 @@ function vLead(all,lead,inLead){
 function vFiles(){
  const rows=data.files||[];
  return `<div class="bar"><h1>Files</h1><label class="btn sun">+ Upload<input type="file" id="fu" accept="application/pdf,image/*" multiple hidden></label></div>
- <p class="note">Images and PDFs, up to 50 MB each. Anyone with a file's link can open it, so don't upload anything private. Put videos on Vimeo or YouTube instead.</p>
+ <p class="note">Images and PDFs, up to 50 MB each. Anyone with a file's link can open it, so don't upload anything private. Upload videos under Talks instead.</p>
  <div class="list">${rows.length?rows.map(f=>{const u=pubUrl(f.name),img=/\.(png|jpe?g|webp|gif)$/i.test(f.name);return `<div class="item">${img?`<img class="thumb" src="${esc(u)}" alt="">`:`<span class="thumb" style="display:grid;place-items:center;font-weight:800;color:var(--teal)">PDF</span>`}<div class="txt"><b style="word-break:break-all">${esc(f.name.replace(/^\d{4}-\d{2}-\d{2}-[a-z0-9]{5}-/,""))}</b><span class="meta">${esc(fmtD(f.created_at))}${f.metadata&&f.metadata.size?" · "+Math.round(f.metadata.size/1024)+" KB":""}</span></div><div class="acts"><button class="btn sm" data-copy="${esc(u)}">Copy link</button><a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">Open</a><button class="btn sm danger" data-delfile="${esc(f.name)}">Delete</button></div></div>`}).join(""):`<p class="empty">No files yet.</p>`}</div>`;
 }
 
@@ -331,6 +359,8 @@ document.addEventListener("change",async e=>{
  const t=e.target;
  if(t.id==="fu"&&t.files.length){toast("Uploading…");try{for(const f of t.files)await upload(f);toast(t.files.length>1?"Files uploaded":"File uploaded");await render()}catch(x){toast(friendly(x))}return}
  if(t.dataset.addlink&&t.files[0]){const f=t.files[0];toast("Uploading…");try{const r=await upload(f);const ta=$(t.dataset.addlink);ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+`${f.name.replace(/\.[^.]+$/,"")} | ${r.url}`;toast("Uploaded and added. Remember to save.")}catch(x){toast(friendly(x))}return}
+ if(t.id==="vu"&&t.files.length){await uploadVideos([...t.files]);return}
+ if(t.dataset.setvid&&t.files[0]){const f=t.files[0],s=$(t.dataset.setvid+"-s"),n=Math.random().toString(36).slice(2,8)+"-"+slugV(f.name);try{await uploadVideo(f,n,p=>s.textContent=`Uploading ${p}%`);$(t.dataset.setvid).value="private:"+n;s.textContent="Uploaded. Remember to save."}catch(x){s.textContent=friendly(x)}return}
  if(t.dataset.setimg&&t.files[0]){toast("Uploading…");try{const r=await upload(t.files[0]);$(t.dataset.setimg).value=r.url;toast("Image uploaded. Remember to save.")}catch(x){toast(friendly(x))}return}
 });
 document.addEventListener("submit",async e=>{
