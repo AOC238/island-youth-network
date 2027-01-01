@@ -1207,7 +1207,8 @@ const waitBtn=(c="")=>`<a class="btn ${c}" href="#profile">See my account</a>`;
 
 /* ============ shared pieces ============ */
 /* series first and in order, then the newest */
-const sortTalks=a=>[...a].sort((x,y)=>(x.pathway?0:1)-(y.pathway?0:1)||(x.pathway||"").localeCompare(y.pathway||"")||(x.pathway_step||99)-(y.pathway_step||99)||String(y.created_at||"").localeCompare(String(x.created_at||"")));
+const pathFirst=a=>{const f={};a.forEach(t=>{if(t.pathway){const c=String(t.created_at||"");if(!f[t.pathway]||c<f[t.pathway])f[t.pathway]=c}});return(x,y)=>(x.pathway?0:1)-(y.pathway?0:1)||(x.pathway&&y.pathway?f[x.pathway].localeCompare(f[y.pathway]):0)||(x.pathway||"").localeCompare(y.pathway||"")};
+const sortTalks=a=>{const p=pathFirst(a);return[...a].sort((x,y)=>p(x,y)||(x.pathway_step||99)-(y.pathway_step||99)||String(y.created_at||"").localeCompare(String(x.created_at||"")))};
 const coverOf=t=>{const m=t.cover||(/^private:([\w.-]+)\.mp4$/i.exec(t.video_url||"")||[])[1];return m?`assets/talks/${m}.jpg`:""};
 function talkCard(t){
  const lk=locked(),w=!lk&&watched(t);
@@ -1326,7 +1327,7 @@ const ofDay=()=>{if(!H.lib||!H.lib.length)return null;const d=Math.floor(Date.no
 
 /* ---- learning: which lesson to put first ---- */
 function h_lessonPlan(){
- const talks=[...C.talks].filter(t=>t.published!==false).sort((a,b)=>(a.pathway||"~").localeCompare(b.pathway||"~")||(a.pathway_step||99)-(b.pathway_step||99)||String(a.recorded_on||a.created_at||"").localeCompare(String(b.recorded_on||b.created_at||"")));
+ const talks=sortTalks(C.talks.filter(t=>t.published!==false));
  const seen=talks.filter(watched).length;
  let talk=null,mode="";
  if(!seen){talk=talks.find(t=>t.pathway_step===1)||talks[0];mode="start"}
