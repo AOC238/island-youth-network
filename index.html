@@ -1161,11 +1161,15 @@ const locked=()=>!C.me;
 /* ============ sign up / sign in ============ */
 let su={step:1,d:{}};
 function suLoadNames(){if(su.names||su.loadingNames)return;su.loadingNames=true;B.islandNames().then(n=>{su.names=n;const dl=$("su-islands");if(dl)dl.innerHTML=n.map(x=>`<option value="${esc(x)}">`).join("")}).catch(()=>{})}
-async function suHint(){const i=$("su-i"),h=$("su-ichk");if(!i||!h)return;const v=i.value.trim();if(!v){h.textContent="";return}
- try{const c=await B.islandCheck(v);if($("su-i")&&$("su-i").value.trim()===v)h.innerHTML=c==="recognised"?'<span style="color:#1f8a5b;font-weight:700">✓ Island recognised.</span> You\'ll get access as soon as you confirm your email.':"We don't recognise that island automatically, so the team will check your account. That's fine, it just takes a day or two."}catch(e){h.textContent=""}}
+const isFriend=()=>su.d.from_island==="friend";
+/* keep what's typed when the form redraws for a friend of Adam's */
+function suFriend(v){const d=su.d;if($("su-n")){d.name=$("su-n").value;d.island=$("su-i").value;d.country=$("su-c").value;d.region=$("su-r").value;d.age=$("su-a").value}
+ d.from_island=v;su.step=1;$("main").innerHTML=vJoin();const r=document.querySelector(`input[name="su-from"][value="${v}"]`);if(r)r.focus()}
+async function suHint(){if(isFriend())return;const i=$("su-i"),h=$("su-ichk");if(!i||!h)return;const v=i.value.trim();if(!v){h.textContent="";return}
+ try{const c=await B.islandCheck(v);if($("su-i")&&$("su-i").value.trim()===v)h.innerHTML=c==="recognised"?'<span style="color:#1f8a5b;font-weight:700">✓ Island recognised.</span> You\'ll get access as soon as you confirm your email.':"We don't recognise that island automatically, so the team will check your account. That's fine, it just takes a day or two. Not from an island? <button class=\"linkbtn\" type=\"button\" data-friend=\"1\">I'm a friend of Adam's</button>"}catch(e){h.textContent=""}}
 function vJoin(){
  if(C.me)return vHome();
- if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account.</p>${su.check==="recognised"?`<p style="margin-top:8px">Once you've confirmed, you're in. Sign in and you'll have full access to the community, talks and members list.</p>`:`<p style="margin-top:8px">Then the Island Youth Network team will check your account, because we didn't recognise your island automatically. Once you're approved, you'll have full access. This usually takes a day or two.</p>`}<p class="mute" style="margin-top:10px">Can't find it? Check your spam folder, or <button class="linkbtn" type="button" data-resend="${esc(su.d.email)}">send it again</button>.</p><p class="mute" id="mail-msg" role="status" style="margin-top:8px"></p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
+ if(su.done==="confirm")return `<div class="welcome"><div class="wbox card"><span class="kick">Almost there</span><h2 style="font-size:1.6rem;margin-top:8px">Check your email</h2><p style="margin-top:8px">We've sent a link to <b>${esc(su.d.email)}</b>. Open it on this device to confirm your account.</p>${su.check==="recognised"?`<p style="margin-top:8px">Once you've confirmed, you're in. Sign in and you'll have full access to the community, talks and members list.</p>`:`<p style="margin-top:8px">Then the Island Youth Network team will check your account, ${su.check==="friend"?"as you're joining as a friend of Adam's":"because we didn't recognise your island automatically"}. Once you're approved, you'll have full access. This usually takes a day or two.</p>`}<p class="mute" style="margin-top:10px">Can't find it? Check your spam folder, or <button class="linkbtn" type="button" data-resend="${esc(su.d.email)}">send it again</button>.</p><p class="mute" id="mail-msg" role="status" style="margin-top:8px"></p><a class="btn pri" href="#signin" style="margin-top:18px">Go to sign in</a></div></div>`;
  if(su.done==="exists")return `<div class="welcome"><div class="wbox card"><span class="kick">Welcome back</span><h2 style="font-size:1.6rem;margin-top:8px">You already have an account</h2><p style="margin-top:8px">There's already an account for <b>${esc(su.d.email)}</b>, so you can just sign in. If you've forgotten your password, we'll email you a link to choose a new one.</p><p class="mute" id="mail-msg" role="status" style="margin-top:8px"></p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><a class="btn pri" href="#signin">Sign in</a><button class="btn" type="button" data-resetpw="${esc(su.d.email)}">Reset my password</button></div></div></div>`;
  const steps=`<div class="wsteps">${[1,2,3].map(n=>`<i class="${n<=su.step?"on":""}"></i>`).join("")}</div>`,d=su.d;
  const top=`<img src="${LOGO_N}" alt="Island Youth Network" style="width:150px;display:block;margin-bottom:18px" class="lg-light">`;
@@ -1173,9 +1177,9 @@ function vJoin(){
  if(su.step===1)return `<div class="welcome"><form class="wbox card" id="suf" novalidate>${steps}<span class="kick">Step 1 of 3</span><h2 style="font-size:1.6rem;margin-top:6px">Join the Island Youth Network</h2><p class="mute" style="margin-top:4px">Free for young island leaders, wherever your island is.</p>
   <div class="fld"><label for="su-n">Your name</label><input id="su-n" value="${esc(d.name||"")}" autocomplete="name" maxlength="80"></div>
   <fieldset class="fld" style="border:0;padding:0;margin:14px 0 0"><legend class="lbl" style="padding:0;margin-bottom:6px">Are you from an island?</legend>
-   <div class="radios">${[["lives","Yes, I live on an island"],["from","Yes, I'm from an island but live elsewhere now"],["no","No"]].map(([v,l])=>`<label class="radio"><input type="radio" name="su-from" value="${v}"${d.from_island===v?" checked":""}> ${l}</label>`).join("")}</div>
-   <span class="mute">The Island Youth Network is a space for people from island communities.</span></fieldset>
-  <div class="fld"><label for="su-i">Your island</label><input id="su-i" list="su-islands" value="${esc(d.island||"")}" placeholder="e.g. Árainn Mhór, Montserrat, Fiji" maxlength="80" autocomplete="off"><datalist id="su-islands">${(su.names||[]).map(n=>`<option value="${esc(n)}">`).join("")}</datalist><span class="mute" id="su-ichk"></span></div>
+   <div class="radios">${[["lives","Yes, I live on an island"],["from","Yes, I'm from an island but live elsewhere now"],["friend","No, but I'm a friend of Adam's"],["no","No"]].map(([v,l])=>`<label class="radio"><input type="radio" name="su-from" value="${v}"${d.from_island===v?" checked":""}> ${l}</label>`).join("")}</div>
+   <span class="mute">${isFriend()?"Friends of Adam are welcome to have a look around. The team approves each account first.":"The Island Youth Network is a space for people from island communities."}</span></fieldset>
+  <div class="fld"><label for="su-i">${isFriend()?"Where are you based?":"Your island"}</label><input id="su-i"${isFriend()?"":' list="su-islands"'} value="${esc(d.island||"")}" placeholder="${isFriend()?"e.g. Dublin, New York":"e.g. Árainn Mhór, Montserrat, Fiji"}" maxlength="80" autocomplete="off"><datalist id="su-islands">${(su.names||[]).map(n=>`<option value="${esc(n)}">`).join("")}</datalist><span class="mute" id="su-ichk"></span></div>
   <div class="fld"><label for="su-c">Country or territory</label><input id="su-c" value="${esc(d.country||"")}" placeholder="e.g. Ireland, Fiji, Faroe Islands" maxlength="80" autocomplete="country-name"></div>
   <div class="fld"><label for="su-r">Region</label><select id="su-r">${REGIONS.map(r=>`<option${d.region===r?" selected":""}>${r}</option>`).join("")}</select></div>
   <div class="fld"><label for="su-a">How old are you?</label><input id="su-a" type="number" inputmode="numeric" min="1" max="120" step="1" value="${esc(d.age||"")}" style="max-width:140px"><span class="mute">The network is for people aged 18 and over. Only the team sees your age.</span></div>
@@ -1187,15 +1191,15 @@ function vJoin(){
  return `<div class="welcome"><form class="wbox card" id="suf" novalidate>${steps}<span class="kick">Step 3 of 3</span><h2 style="font-size:1.6rem;margin-top:6px">Your account</h2>
   <div class="fld"><label for="su-e">Email</label><input id="su-e" type="email" value="${esc(d.email||"")}" autocomplete="email"></div>
   <div class="fld"><label for="su-p">Password</label><input id="su-p" type="password" autocomplete="new-password" minlength="8"><span class="mute">At least 8 characters.</span></div>
-  <div class="fld"><label for="su-why">Why do you want to join?</label><textarea id="su-why" rows="3" maxlength="600" placeholder="Tell us about your island and what you hope to do. A sentence or two is plenty.">${esc(d.join_reason||"")}</textarea><span class="mute">The Island Youth Network team reads this when checking new accounts.</span></div>
+  <div class="fld"><label for="su-why">${isFriend()?"How do you know Adam?":"Why do you want to join?"}</label><textarea id="su-why" rows="3" maxlength="600" placeholder="${isFriend()?"A sentence is plenty. It helps the team approve you quickly.":"Tell us about your island and what you hope to do. A sentence or two is plenty."}">${esc(d.join_reason||"")}</textarea><span class="mute">The Island Youth Network team reads this when checking new accounts.</span></div>
   <h3 style="font-size:1.05rem;margin-top:20px">Community guidelines</h3>
   <ul style="padding-left:20px;margin:8px 0;font-size:.93rem;color:var(--ink2)"><li>Be kind and respectful. Disagree with ideas, not people.</li><li>No phone numbers, addresses or social handles in public channels.</li><li>No private meet-ups arranged through the app.</li><li>No swearing, slurs or explicit content.</li><li>Report anything that worries you. The Island Youth Network team reads every report.</li></ul>
   <label class="ck"><input type="checkbox" id="su-ok"${d.ok?" checked":""}><span>I agree to the community guidelines and to Oileán storing my details to run the network, as the <a href="#privacy" target="_blank" rel="noopener">privacy notice</a> explains. I can delete my account at any time.</span></label>
   <p class="err" id="su-err" role="alert"></p>
   <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px"><button type="button" class="btn" data-su="2">Back</button><button class="btn sun" type="submit" id="su-go">Join the network</button></div></form></div>`;
 }
-const islandTag=a=>`${a.island_check==="recognised"?'<span class="tag" style="background:#dcf3e7;color:#1f8a5b">Island recognised</span>':a.island_check==="mainland"?'<span class="tag" style="background:#fff1d6;color:#7a4b00">Mainland: please check</span>':'<span class="tag" style="background:#fff1d6;color:#7a4b00">Island not recognised: please check</span>'}${a.from_island?`<span class="tag">${a.from_island==="lives"?"Lives on the island":"From the island, lives elsewhere"}</span>`:""}`;
-function vNotIslander(){return `<div class="welcome"><div class="wbox card"><span class="kick">Island Youth Network</span><h2 style="font-size:1.6rem;margin-top:8px">This network is for islanders</h2><p style="margin-top:8px">The Island Youth Network is a space for young people from island communities, so we can't create an account for you.</p><p style="margin-top:8px">You're still welcome to browse opportunities, events and news, and to play Island Guesser.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><a class="btn pri" href="#opportunities">Browse opportunities</a><button class="btn" data-su="1" type="button">Go back</button></div></div></div>`}
+const islandTag=a=>a.from_island==="friend"?'<span class="tag" style="background:#fff1d6;color:#7a4b00">Friend of Adam: please check</span>':`${a.island_check==="recognised"?'<span class="tag" style="background:#dcf3e7;color:#1f8a5b">Island recognised</span>':a.island_check==="mainland"?'<span class="tag" style="background:#fff1d6;color:#7a4b00">Mainland: please check</span>':'<span class="tag" style="background:#fff1d6;color:#7a4b00">Island not recognised: please check</span>'}${a.from_island?`<span class="tag">${a.from_island==="lives"?"Lives on the island":"From the island, lives elsewhere"}</span>`:""}`;
+function vNotIslander(){return `<div class="welcome"><div class="wbox card"><span class="kick">Island Youth Network</span><h2 style="font-size:1.6rem;margin-top:8px">This network is for islanders</h2><p style="margin-top:8px">The Island Youth Network is a space for young people from island communities, so accounts are for islanders and friends of Adam.</p><p style="margin-top:8px">You're still welcome to browse opportunities, events and news, and to play Island Guesser.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn sun" data-friend="1" type="button">I'm a friend of Adam's</button><a class="btn" href="#opportunities">Browse opportunities</a><button class="btn" data-su="1" type="button">Go back</button></div></div></div>`}
 function vPending(){const u=C.pending,first=esc((u.name||"").split(" ")[0]);
  const declined=u.status==="declined";
  return `<div class="welcome"><div class="wbox card"><span class="kick">${declined?"Account not approved":"Waiting for approval"}</span><h2 style="font-size:1.6rem;margin-top:8px">${declined?`Sorry, ${first}`:`Thanks for joining, ${first}!`}</h2>
@@ -2679,6 +2683,7 @@ document.addEventListener("click",async e=>{
  if(e.target.id==="si-resend"){$("si-err").textContent="";const em=$("si-e").value.trim();if(!okEmail(em)){$("si-err").textContent="Type your email above first, then press this link.";return}sendAgain(e.target,"confirm",em);return}
  if(el=g("resend")){sendAgain(el,"confirm",el.dataset.resend);return}
  if(el=g("resetpw")){sendAgain(el,"reset",el.dataset.resetpw);return}
+ if(g("friend")){suFriend("friend");return}
  if(el=g("su")){su.step=+el.dataset.su;$("main").innerHTML=vJoin();return}
  if(el=g("int")){const i=el.dataset.int;su.d.interests=su.d.interests||[];su.d.interests=su.d.interests.includes(i)?su.d.interests.filter(x=>x!==i):[...su.d.interests,i];el.setAttribute("aria-pressed",su.d.interests.includes(i));return}
  if(el=g("pint")){el.setAttribute("aria-pressed",el.getAttribute("aria-pressed")!=="true");return}
@@ -2721,6 +2726,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("change",e=>{
  if(e.target.id==="su-i"){suHint();return}
+ if(e.target.name==="su-from"){if((e.target.value==="friend")!==isFriend())suFriend(e.target.value);else su.d.from_island=e.target.value;return}
  if(e.target.id==="pf-photo"&&e.target.files[0]){changePhoto(e.target.files[0]);return}
  if(e.target.id==="cpick")location.hash="#community-"+e.target.value;
  if(e.target.id==="oreg"){OF.region=e.target.value;rerender()}
@@ -2753,15 +2759,15 @@ document.addEventListener("submit",async e=>{
    const fr=document.querySelector('input[name="su-from"]:checked');d.from_island=fr?fr.value:"";
    if(!d.from_island)return err("Please tell us whether you're from an island.");
    if(d.from_island==="no"){$("main").innerHTML=vNotIslander();return}
-   if(!d.name||!d.island||!d.country||!d.age)return err(yrs&&!d.age?"Please type your age as a whole number, like 24.":"Please add your name, island, country and age.");
+   if(!d.name||!d.island||!d.country||!d.age)return err(yrs&&!d.age?"Please type your age as a whole number, like 24.":isFriend()?"Please add your name, where you're based, your country and your age.":"Please add your name, island, country and age.");
    if(d.age<18)return err("The network is for people aged 18 and over, so we can't create an account for you yet.");
    if(d.age>120)return err("Please check your age.");
-   su.check=await B.islandCheck(d.island).catch(()=>"unrecognised");su.step=2;$("main").innerHTML=vJoin();return}
+   su.check=isFriend()?"friend":await B.islandCheck(d.island).catch(()=>"unrecognised");su.step=2;$("main").innerHTML=vJoin();return}
   if(su.step===2){su.step=3;$("main").innerHTML=vJoin();return}
   d.email=$("su-e").value.trim();d.password=$("su-p").value;d.ok=$("su-ok").checked;d.join_reason=$("su-why").value.trim();
   if(!okEmail(d.email))return err("Please check your email address.");
   if(LIVE&&d.password.length<8)return err("Please choose a password of at least 8 characters.");
-  if(d.join_reason.length<10)return err("Please tell us a little about why you want to join.");
+  if(d.join_reason.length<10)return err(isFriend()?"Please tell us in a few words how you know Adam.":"Please tell us a little about why you want to join.");
   if(!d.ok)return err("Please agree to the community guidelines to join.");
   $("su-go").disabled=true;const r=await B.signUp({...d,interests:d.interests||[]});$("su-go").disabled=false;
   if(r.error)return err(r.error);

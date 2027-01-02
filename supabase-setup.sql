@@ -2434,3 +2434,26 @@ language sql stable security definer set search_path = '' as $$
 revoke execute on function public.issue_certificate(text, text), public.check_certificate(text) from public, anon, authenticated;
 grant execute on function public.issue_certificate(text, text) to authenticated;
 grant execute on function public.check_certificate(text) to anon, authenticated;
+
+-- ===== Friends of Adam (January 2027) =====
+-- People who aren't from an island can say "I'm a friend of Adam's" at sign-up. They always wait for the team,
+-- whatever place they type, and they're left out of the member map and the islands and members counts.
+alter table public.profiles drop constraint if exists profiles_from_island_check;
+alter table public.profiles add constraint profiles_from_island_check check (from_island is null or from_island in ('lives', 'from', 'friend'));
+alter table public.profiles drop constraint if exists profiles_island_check_check;
+alter table public.profiles add constraint profiles_island_check_check check (island_check is null or island_check in ('recognised', 'mainland', 'unrecognised', 'friend'));
+do $$
+declare r record; d text;
+begin
+  for r in select * from (values
+      ('public.handle_new_user()', 'not in (''lives'', ''from'')', 'not in (''lives'', ''from'', ''friend'')'),
+      ('public.handle_new_user()', 'chk := public.island_status(m->>''island'');', 'chk := case when m->>''from_island'' = ''friend'' then ''friend'' else public.island_status(m->>''island'') end;'),
+      ('public.member_map()', 'where public.is_member() and (p.status = ''approved'' or p.role = ''team'')', 'where public.is_member() and p.from_island is distinct from ''friend'' and (p.status = ''approved'' or p.role = ''team'')'),
+      ('public.network_stats()', 'from public.profiles p where p.status = ''approved'' or p.role = ''team''', 'from public.profiles p where p.from_island is distinct from ''friend'' and (p.status = ''approved'' or p.role = ''team'')')) v(fn, a, b) loop
+    d := pg_get_functiondef(r.fn::regprocedure);
+    if position(r.b in d) = 0 then
+      if position(r.a in d) = 0 then raise exception 'Could not update %', r.fn; end if;
+      execute replace(d, r.a, r.b);
+    end if;
+  end loop;
+end $$;
