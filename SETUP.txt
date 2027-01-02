@@ -199,3 +199,11 @@ Learn has two parts. Courses holds the mini video courses; each has its own page
 you'll learn, the list of videos and a Share button. Talks holds recordings from the meetings every two weeks.
 Content manager > Courses: the brief for each course. Content manager > Talks and videos: every video.
 Choose a course and it joins that course; choose None and it appears under Talks.
+
+
+CERTIFICATES
+------------
+A member who watches every video in a course can get a certificate, signed by the founder, to save or post on
+LinkedIn. Uploaded course videos complete themselves once at least 90% has been played; videos added as a
+YouTube or Vimeo link use the "Mark as watched" button instead. The certificate's link shows anyone that it's real.
+The signature is the lettering in assets/fonts/signature.woff2.

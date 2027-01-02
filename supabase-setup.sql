@@ -2389,3 +2389,48 @@ insert into public.courses (title, brief, outcomes, sort) values
  ('Understanding Climate Governance', 'Who decides what on climate change, and where islands fit. Short videos explain why countries find it so hard to act together, what the Paris Agreement asks of them, how small island states helped win the 1.5 degree limit, and why good policies still stall.',
   array['Compare how the UN Convention, Kyoto and Paris each tried to solve the problem','Tell a legal duty in the Paris Agreement from a national choice','Describe how island states helped put 1.5 degrees into the agreement','Ask the right questions about any climate measure meant to help your island'], 2)
 on conflict (title) do nothing;
+
+-- ===== Certificates of completion (January 2027) =====
+-- One per member per course, given only when every published video in the course is recorded as watched.
+-- Anyone who has a certificate's number can check it (that is what the link on LinkedIn opens); numbers can't be listed or guessed.
+create table if not exists public.certificates (
+  code text primary key default ('IYN-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12))),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  course_id text not null,
+  course_title text not null,
+  name text not null check (char_length(name) between 2 and 60),
+  issued_on date not null default current_date,
+  unique (user_id, course_id)
+);
+alter table public.certificates enable row level security;
+revoke all on public.certificates from anon, authenticated;
+grant select on public.certificates to authenticated;
+drop policy if exists "own certificates or team" on public.certificates;
+create policy "own certificates or team" on public.certificates for select to authenticated using (user_id = (select auth.uid()) or (select public.is_team()));
+
+create or replace function public.issue_certificate(p_course text, p_name text) returns public.certificates
+language plpgsql security definer set search_path = '' as $$
+declare c public.courses; r public.certificates; n text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')); total int; seen int;
+begin
+  if not public.is_member() then raise exception 'Members only'; end if;
+  if char_length(n) < 2 or char_length(n) > 60 then raise exception 'Please enter your name as it should appear, up to 60 characters.'; end if;
+  if public.has_banned_word(n) then raise exception 'Please use your own name.'; end if;
+  select * into c from public.courses where id = p_course;
+  if c.id is null then raise exception 'Course not found.'; end if;
+  select count(*), count(p.user_id) into total, seen
+    from public.talks t left join public.progress p on p.user_id = auth.uid() and p.module_id = 'talk:' || t.id and p.quiz_done
+   where t.pathway = c.title and t.published;
+  -- a certificate already earned can have its name corrected, even if videos were added to the course since
+  if not exists (select 1 from public.certificates where user_id = auth.uid() and course_id = c.id) and (total = 0 or seen < total) then
+    raise exception 'Watch every video in the course to get your certificate.'; end if;
+  insert into public.certificates (user_id, course_id, course_title, name) values (auth.uid(), c.id, c.title, n)
+  on conflict (user_id, course_id) do update set name = excluded.name returning * into r;
+  return r;
+end $$;
+create or replace function public.check_certificate(p_code text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('code', code, 'name', name, 'course_id', course_id, 'course_title', course_title, 'issued_on', issued_on)
+    from public.certificates where code = upper(p_code) $$;
+revoke execute on function public.issue_certificate(text, text), public.check_certificate(text) from public, anon, authenticated;
+grant execute on function public.issue_certificate(text, text) to authenticated;
+grant execute on function public.check_certificate(text) to anon, authenticated;

@@ -255,6 +255,13 @@ a.talk:hover .thumb .play span{transform:scale(1.08)}
 .res a:first-child{border-top:0}
 .res svg{width:16px;height:16px;flex:none}
 
+/* ---------- certificates ---------- */
+@font-face{font-family:"IYN Signature";src:url(assets/fonts/signature.woff2) format("woff2");font-display:swap}
+.cert-c{margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;border-left:5px solid var(--sun)}.cert-c h2{font-size:1.25rem;margin-bottom:4px}.cert-c form{flex:1;max-width:460px}
+.cert-img{display:block;width:100%;max-width:900px;height:auto;border-radius:8px;box-shadow:0 10px 30px #012e4f26}
+.cert-s{padding-left:20px;margin:12px 0 18px}.cert-s li{margin-bottom:16px}.cert-s textarea{display:block;width:100%;margin:8px 0}
+.wstat{display:inline-flex;align-items:center;padding:10px 0;font-weight:600;color:var(--mute)}.wstat.ok{color:var(--ok)}
+
 /* ---------- video courses ---------- */
 .crss{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:18px}
 .crs{display:flex;flex-direction:column;gap:8px;text-decoration:none;color:inherit}.crs:hover{border-color:var(--teal)}
@@ -914,7 +921,7 @@ function thumbSVG(t,plain){const g=TOPIC_G[t.topic]||[["#012e4f","#0a7189"],["#0
  return `<svg viewBox="0 0 320 180" role="img" aria-label="${esc(t.title)}"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${g[0]}"/><stop offset="1" stop-color="${g[1]}"/></linearGradient></defs><rect width="320" height="180" fill="url(#${id})"/><g transform="translate(170 -40) scale(.52)" opacity=".3" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round">${ringsSVG("#fff",9).replace(/^<svg[^>]*>|<\/svg>$/g,"")}</g>${plain?"":`<text x="18" y="30" fill="#ffb547" font-family="Figtree,sans-serif" font-size="11" font-weight="800" letter-spacing="1.6">${esc((t.topic||"Talk").toUpperCase())}</text><text x="18" y="160" fill="rgba(255,255,255,.85)" font-family="Archivo,sans-serif" font-size="13" font-weight="700">${esc(t.speaker||"")}</text>`}</svg>`}
 
 /* ============ state ============ */
-const C={photos:{},me:null,channels:[],msgs:{},events:[],counts:{},rsvps:new Set(),opps:[],saved:new Set(),prog:{},reports:[],awaiting:[],members:[],talks:[],courses:[],teasers:false,rx:{},authView:null,loading:true,error:""};
+const C={photos:{},me:null,channels:[],msgs:{},events:[],counts:{},rsvps:new Set(),opps:[],saved:new Set(),prog:{},reports:[],awaiting:[],members:[],talks:[],courses:[],certs:[],teasers:false,rx:{},authView:null,loading:true,error:""};
 let L=store.get("iyn3",{me:null,msgs:[],rsvps:[],saved:[],prog:{},reports:[],opps:[],events:[],removed:[],talks:[],delTalks:[],rx:{}});
 const saveL=()=>store.set("iyn3",L);
 let seen=store.get("iyn-seen",{}),flagged=new Set(store.get("iyn-flagged",[])),guest=store.get("iyn-guest",false),hideCheck=store.get("iyn-hidesteps",false);
@@ -1068,6 +1075,7 @@ const Live={
    C.join=ml.data&&ml.data.url;
    C.channels=ch.data||[];C.msgs={};(ms.data||[]).forEach(m=>addMsg({...m,mine:m.user_id===id}));
    C.rsvps=new Set((rs.data||[]).map(r=>r.event_id));C.saved=new Set((sv.data||[]).map(r=>r.opp_id));
+   {const {data:ce}=await sb.from("certificates").select("*").eq("user_id",C.me.id).order("issued_on");C.certs=ce||[]}
    C.prog={};(pr.data||[]).forEach(r=>C.prog[r.module_id]={lessons:r.lessons||[],quiz_done:r.quiz_done});
    C.opps=op.data||C.opps;C.members=dir.data||[];C.talks=sortTalks(tk.data||[]);C.teasers=false;
    C.rx={};(rx.data||[]).forEach(r=>rxAdd(r.message_id,r.emoji,r.user_id));
@@ -1373,7 +1381,7 @@ function h_vLesson(){
    <p class="h-meta">${t.duration_min?`${t.duration_min} minutes`:"Length to be confirmed"}${t.captions?" · Captions available":""}${t.pathway?` · Part ${t.pathway_step||1} of ${p.path.length} in <a href="#learn-course/${esc((courseOf(t)||{}).id||"")}"><b>${esc(t.pathway)}</b></a>`:""}</p>
    <div class="h-progress"><div class="h-bar" role="progressbar" aria-label="Talks watched" aria-valuenow="${p.seen}" aria-valuemin="0" aria-valuemax="${p.total}"><i style="width:${pct}%"></i></div><span>${p.seen} of ${p.total} videos watched</span></div>
    <div class="h-acts">${t.video_url&&!watching?`<button class="btn pri" data-hplay="${esc(t.id)}">${IC.play} ${p.mode==="next"?"Continue learning":"Watch now"}</button>`:`<a class="btn pri" href="#talk-${esc(t.id)}">Open the lesson</a>`}
-    <button class="btn" data-watched="${esc(t.id)}" aria-pressed="${w}">${w?"✓ Watched":"Mark as watched"}</button></div>
+    ${watchBtn(t)}</div>
   </div></section>`;
 }
 
@@ -1740,6 +1748,7 @@ function vCourse(id){
   ${c.brief?`<p class="crs-brief">${esc(c.brief)}</p>`:""}${c.done?`<div class="prog" style="margin-top:14px"><i style="width:${Math.round(c.done/c.videos.length*100)}%"></i></div><p class="mute" style="margin-top:6px">${c.done} of ${c.videos.length} watched</p>`:""}
   <div class="crs-a">${go}<button class="btn" data-sharec="${esc(c.id)}">${IC.link} Share this course</button></div></div></div>
  ${(c.outcomes||[]).length?`<section class="card" style="margin-top:20px"><h2 style="font-size:1.25rem">What you'll learn</h2><ul class="points">${c.outcomes.map(o=>`<li>${esc(o)}</li>`).join("")}</ul></section>`:""}
+ ${c.videos.length?certCard(c):""}
  <section class="card" style="margin-top:16px"><h2 style="font-size:1.25rem">What's in the course</h2>${c.videos.length?courseRows(c):`<p class="empty">No videos yet. Add one in the content manager and choose this course.</p>`}</section>
  ${isTeam()?`<p style="margin-top:14px"><a href="admin.html#courses">Edit this course's brief</a> · <a href="admin.html#talks">Add or edit videos</a></p>`:""}`;
 }
@@ -1754,6 +1763,110 @@ document.addEventListener("click",e=>{
  let b=e.target.closest("[data-sharec]");if(b){const c=courseList().find(x=>x.id===b.dataset.sharec);if(c)shareIt(c.title,`${c.title}: a free mini video course from the Island Youth Network`,"#learn-course/"+c.id,"Anyone can read what the course covers. They join free to watch the videos.");return}
  b=e.target.closest("[data-sharet]");if(b){const t=C.talks.find(x=>String(x.id)===b.dataset.sharet);if(t)shareIt(t.title,`${t.title}, from the Island Youth Network`,"#talk-"+t.id,"Members can watch straight away. Anyone else joins free first.")}
 });
+/* ============ certificates ============ */
+/* issued by the database once every video is watched; drawn here as a picture to save or post. #certificate-<number> is the page LinkedIn links to */
+const CT={info:{},img:{},busy:{}};
+const certOf=c=>(C.certs||[]).find(x=>x.course_id===c.id);
+const certReady=c=>{const v=c.videos.filter(t=>t.published!==false);return!locked()&&v.length>0&&v.every(watched)};
+const certUrl=x=>location.origin+location.pathname+"#certificate-"+x.code;
+const certText=x=>`I've completed a micro-learning course in ${x.course_title} with the Island Youth Network.`;
+function certCard(c){
+ if(locked())return"";const x=certOf(c);
+ if(x)return `<section class="card cert-c"><div><h2>You've earned your certificate 🎉</h2><p class="mute">Save it to your phone or post it on LinkedIn.</p></div><a class="btn sun" href="#certificate-${esc(x.code)}">See my certificate</a></section>`;
+ if(!certReady(c))return `<section class="card cert-c"><div><h2>Earn a certificate</h2><p class="mute">Watch every video to get a certificate of completion you can save and post on LinkedIn.</p></div></section>`;
+ return `<section class="card cert-c" id="getcert"><form id="certf" data-c="${esc(c.id)}" novalidate><h2>Course complete 🎉</h2><p class="mute">Check how your name should appear, then get your certificate.</p><div class="fld"><label for="cert-n">Your full name</label><input id="cert-n" maxlength="60" autocomplete="name" value="${esc(C.me.name)}"></div><p class="err" id="cert-err" role="alert"></p><button class="btn sun" type="submit" style="margin-top:12px">Get my certificate</button></form></section>`;
+}
+async function certImage(x){
+ const key=x.code+"|"+x.name;if(CT.img[key])return CT.img[key];
+ const W=2000,Ht=1414,cv=document.createElement("canvas"),g=cv.getContext("2d");cv.width=W;cv.height=Ht;
+ const navy="#012e4f",teal="#0a7189",ink="#33566f",all=x.name+x.course_title+"ABCabc0123";
+ await Promise.all([["800 90px Archivo",all],["700 46px Archivo",all],["500 40px Figtree",all],["700 34px Figtree",all],["400 120px 'IYN Signature'","Adam Ó Ceallaigh"]].map(f=>document.fonts.load(f[0],f[1]).catch(()=>{})));
+ const logo=new Image();logo.src=LOGO_W;await logo.decode().catch(()=>{});
+ g.fillStyle="#fbfdfd";g.fillRect(0,0,W,Ht);
+ /* the logo's rings, as if spreading from an island */
+ const rings=(cx,cy,n,step,a)=>{g.save();g.lineCap="round";g.strokeStyle=teal;g.globalAlpha=a;g.lineWidth=7;for(let i=1;i<=n;i++){const s=i*1.1;g.beginPath();g.arc(cx,cy,i*step,s,s+Math.PI*1.55);g.stroke()}g.restore()};
+ g.save();g.beginPath();g.rect(56,56,W-112,Ht-112);g.clip();rings(W-170,190,9,66,.2);g.restore();
+ g.strokeStyle=navy;g.lineWidth=12;g.strokeRect(50,50,W-100,Ht-100);g.strokeStyle="#ffb547";g.lineWidth=4;g.strokeRect(74,74,W-148,Ht-148);
+ if(logo.naturalWidth){const w=330,h=w*logo.naturalHeight/logo.naturalWidth,o=document.createElement("canvas");o.width=w*2;o.height=h*2;const q=o.getContext("2d");q.drawImage(logo,0,0,w*2,h*2);q.globalCompositeOperation="source-in";q.fillStyle=navy;q.fillRect(0,0,w*2,h*2);g.drawImage(o,160,140,w,h)}
+ const L=160,max=W-2*L;
+ const fit=(t,font,size,min,lines)=>{for(let s=size;;s-=4){g.font=font.replace("$",s);const out=[];let cur="";for(const w of t.split(" ")){const n=cur?cur+" "+w:w;if(cur&&g.measureText(n).width>max){out.push(cur);cur=w}else cur=n}out.push(cur);if((out.length<=lines&&out.every(l=>g.measureText(l).width<=max))||s<=min)return{out,s}}};
+ const put=(t,y,font,col)=>{g.font=font;g.fillStyle=col;g.fillText(t,L,y)};
+ put("Certificate of completion",510,"700 46px Archivo, Arial, sans-serif",teal);
+ put("This is to certify that",606,"500 40px Figtree, Arial, sans-serif",ink);
+ const nm=fit(x.name,"800 $px Archivo, Arial, sans-serif",124,56,1);put(nm.out.join(" "),740,g.font,navy);
+ put("has completed a micro-learning course in",840,"500 40px Figtree, Arial, sans-serif",ink);
+ const ct=fit(x.course_title,"800 $px Archivo, Arial, sans-serif",76,46,2);let y=940;ct.out.forEach(l=>{put(l,y,g.font,navy);y+=ct.s*1.15});
+ g.font="400 118px 'IYN Signature', cursive";g.fillStyle=navy;g.fillText("Adam Ó Ceallaigh",L+6,1165);
+ g.fillStyle=navy;g.fillRect(L,1196,620,3);
+ put("Adam Ó Ceallaigh",1246,"700 34px Figtree, Arial, sans-serif",navy);put("Founder, Island Youth Network",1290,"500 30px Figtree, Arial, sans-serif",ink);
+ g.textAlign="right";const R=W-L;g.font="700 34px Figtree, Arial, sans-serif";g.fillStyle=navy;g.fillText(new Date(x.issued_on+"T12:00:00").toLocaleDateString("en-IE",{day:"numeric",month:"long",year:"numeric"}),R,1246);
+ g.font="500 30px Figtree, Arial, sans-serif";g.fillStyle=ink;g.fillText("Certificate no. "+x.code,R,1290);
+ const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+ return CT.img[key]={src:cv.toDataURL("image/png"),file:new File([blob],`Certificate - ${x.course_title.replace(/[^\p{L}\p{N} ]/gu,"")}.png`,{type:"image/png"})};
+}
+function certLoad(code){
+ if(CT.busy[code])return;CT.busy[code]=true;
+ (async()=>{let x=(C.certs||[]).find(k=>k.code===code);if(!x){const {data,error}=await sb.rpc("check_certificate",{p_code:code});if(error)throw error;x=data}
+  CT.info[code]=x||false;if(x)x.pic=await certImage(x)})().catch(()=>{CT.info[code]={err:1}}).finally(()=>{delete CT.busy[code];if(curRoute()==="certificate")rerender()});
+}
+const certTouch=x=>{try{return matchMedia("(pointer:coarse)").matches&&!!navigator.canShare&&navigator.canShare({files:[x.pic.file]})}catch(e){return false}};
+function vCert(code){
+ code=code.toUpperCase();const mine=(C.certs||[]).find(k=>k.code===code);let x=CT.info[code];
+ if(!LIVE)return vNotFound();
+ if(x===undefined){certLoad(code);return `<p class="empty">Getting the certificate ready…</p>`}
+ if(x===false)return `<div class="ph"><div><h1>Certificate not found</h1><p>There's no Island Youth Network certificate with this number. Check that the link is complete.</p></div></div>`;
+ if(x.err)return `<div class="ph"><div><h1>Certificate</h1><p>It couldn't be loaded. Please check your connection and refresh the page.</p></div></div>`;
+ const pic=`<img class="cert-img" src="${x.pic.src}" alt="Certificate of completion: ${esc(x.name)} has completed a micro-learning course in ${esc(x.course_title)}, signed by Adam Ó Ceallaigh, Founder, on ${esc(fmtD(x.issued_on))}">`;
+ if(!mine)return `<div class="ph"><div><span class="kick">Certificate of completion</span><h1 style="margin-top:6px">${esc(x.name)}</h1><p>✓ This is a genuine Island Youth Network certificate for ${esc(x.course_title)}, given on ${esc(fmtD(x.issued_on))}.</p></div></div>${pic}<div class="crs-a"><a class="btn sun" href="#learn-course/${esc(x.course_id)}">See this course</a></div>`;
+ const d=new Date(x.issued_on+"T12:00:00"),add="https://www.linkedin.com/profile/add?"+new URLSearchParams({startTask:"CERTIFICATION_NAME",name:x.course_title,organizationName:"Island Youth Network",issueYear:d.getFullYear(),issueMonth:d.getMonth()+1,certUrl:certUrl(x),certId:x.code});
+ return `<a href="#learn-course/${esc(x.course_id)}" class="mute" style="text-decoration:none">← ${esc(x.course_title)}</a><div class="ph" style="margin-top:12px"><div><h1>Well done, ${esc(x.name.split(" ")[0])}</h1><p>Here's your certificate.</p></div></div>${pic}
+ <div class="crs-a"><button class="btn sun" data-cert="save|${esc(code)}">${matchMedia("(pointer:coarse)").matches?"Save to my phone":"Save the picture"}</button><button class="btn pri" data-cert="post|${esc(code)}">Post on LinkedIn</button><a class="btn" href="${esc(add)}" target="_blank" rel="noopener">Add to my LinkedIn profile</a></div>
+ <p class="mute" style="margin-top:12px">Anyone with this page's link can see your name, the course and the date, so employers can check it's real. <button class="linkbtn" data-cert="name|${esc(code)}">Correct my name</button></p>`;
+}
+function certDownload(x){const a=document.createElement("a");a.href=URL.createObjectURL(x.pic.file);a.download=x.pic.file.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+document.addEventListener("click",async e=>{
+ const b=e.target.closest("[data-cert]");if(!b)return;const [k,code]=b.dataset.cert.split("|"),x=CT.info[code];if(!x||!x.pic)return;
+ if(k==="save"){
+  /* iPhones put downloads in Files; their share menu has "Save Image", which puts it in Photos */
+  if(isIOS()&&certTouch(x)){try{await navigator.share({files:[x.pic.file]});return}catch(err){if(err&&err.name==="AbortError")return}}
+  certDownload(x);toast("Certificate saved");return}
+ if(k==="post"){const t=certText(x)+"\n\n"+certUrl(x);
+  openModal(`<h2 id="mt">Post on LinkedIn</h2><ol class="cert-s"><li><b>Copy these words</b>, or write your own.<textarea rows="5" readonly aria-label="Suggested post">${esc(t)}</textarea><button class="btn sm" data-copy="${esc(t)}">Copy the words</button></li>${certTouch(x)?`<li><b>Share your certificate.</b> Choose LinkedIn in the menu that opens, then paste the words.<br><button class="btn sun" data-cert="send|${esc(code)}" style="margin-top:8px">Share the picture</button></li>`:`<li><b>Save the picture.</b><br><button class="btn sm" data-cert="save|${esc(code)}" style="margin-top:8px">Save the picture</button></li><li><b>Open LinkedIn</b>, start a post, add the picture and paste the words.<br><a class="btn sun" href="https://www.linkedin.com/feed/?shareActive=true" target="_blank" rel="noopener" style="margin-top:8px">Open LinkedIn</a></li>`}</ol><button class="btn" id="mclose">Close</button>`);return}
+ if(k==="send"){try{await navigator.share({files:[x.pic.file]})}catch(err){if(!err||err.name!=="AbortError"){certDownload(x);toast("Picture saved. Add it to your post in LinkedIn.")}}return}
+ if(k==="name")openModal(`<h2 id="mt">Correct my name</h2><form id="certf" data-c="${esc(x.course_id)}" novalidate><div class="fld"><label for="cert-n">Your full name</label><input id="cert-n" maxlength="60" value="${esc(x.name)}"></div><p class="err" id="cert-err" role="alert"></p><div style="display:flex;gap:8px;margin-top:12px"><button class="btn sun" type="submit">Save</button><button class="btn" type="button" id="mclose">Cancel</button></div></form>`);
+});
+document.addEventListener("submit",async e=>{
+ const f=e.target;if(f.id!=="certf")return;const b=f.querySelector("[type=submit]");b.disabled=true;
+ const {data,error}=await sb.rpc("issue_certificate",{p_course:f.dataset.c,p_name:$("cert-n").value});
+ if(error){$("cert-err").textContent=friendly(error);b.disabled=false;return}
+ const x=Array.isArray(data)?data[0]:data;C.certs=[...(C.certs||[]).filter(k=>k.code!==x.code),x];delete CT.info[x.code];closeModal();
+ const h="#certificate-"+x.code;if(location.hash===h)rerender();else location.hash=h;
+});
+/* ---------- watching: an uploaded course video completes itself once at least 90% of it has really been played ---------- */
+const SEEN={last:{},key:()=>"iyn-seen-"+(myId()||""),all:null,who:null};
+const seenAll=()=>{if(SEEN.who!==myId()){SEEN.who=myId();SEEN.all=store.get(SEEN.key(),{})||{}}return SEEN.all};
+const autoWatch=t=>!!(t.pathway&&/^private:/.test(t.video_url||""));
+const watchBtn=(t,cls)=>{const w=watched(t);return autoWatch(t)?`<span class="wstat${w?" ok":""}" data-wstat="${esc(t.id)}">${w?"✓ Watched":"Watch to the end to complete this video"}</span>`:`<button class="btn ${cls&&!w?cls:""}" data-watched="${esc(t.id)}" aria-pressed="${w}">${w?"✓ Watched":"Mark as watched"}</button>`};
+function seenTick(v){
+ const n=v.dataset.pv,t=C.me&&v.duration>0&&C.talks.find(x=>x.video_url==="private:"+n);if(!t||!autoWatch(t)||watched(t))return;
+ const now=v.currentTime,was=SEEN.last[n];SEEN.last[n]=now;if(v.seeking||was===undefined||now<=was||now-was>4)return;
+ const a=seenAll(),set=new Set(a[t.id]||[]),size=set.size;for(let k=Math.floor(was/2);k<=Math.floor(now/2);k++)set.add(k);
+ if(set.size!==size){a[t.id]=[...set];store.set(SEEN.key(),a)}
+ if(set.size>=Math.ceil(v.duration/2)*.9){
+  delete a[t.id];store.set(SEEN.key(),a);
+  B.progress("talk:"+t.id,{lessons:[],quiz_done:true}).then(()=>{document.querySelectorAll("[data-wstat]").forEach(s=>{if(s.dataset.wstat===String(t.id)){s.textContent="✓ Watched";s.classList.add("ok")}})}).catch(()=>{delete C.prog["talk:"+t.id];toast("Your progress couldn't be saved. Check your connection and play the last part again.")})}
+}
+document.addEventListener("timeupdate",e=>{if(e.target.dataset&&e.target.dataset.pv)seenTick(e.target)},true);
+document.addEventListener("seeking",e=>{if(e.target.dataset&&e.target.dataset.pv)delete SEEN.last[e.target.dataset.pv]},true);
+document.addEventListener("ended",e=>{
+ const n=e.target.dataset&&e.target.dataset.pv;if(!n)return;seenTick(e.target);delete SEEN.last[n];
+ const t=C.talks.find(x=>x.video_url==="private:"+n);if(!t||!C.me||!autoWatch(t))return;
+ if(!watched(t)){toast("You skipped part of this video. Watch the rest to complete it.");return}
+ const c=courseOf(t);if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});rerender();
+ if(c&&certReady(c)&&!certOf(c))openModal(`<h2 id="mt">Course complete 🎉</h2><p style="margin:8px 0 16px">You've watched every video in ${esc(c.title)}. Your certificate is ready.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sun" data-gocert="${esc(c.id)}">Get my certificate</button><button class="btn" id="mclose">Later</button></div>`);
+},true);
+document.addEventListener("click",e=>{const b=e.target.closest("[data-gocert]");if(!b)return;closeModal();location.hash="#learn-course/"+b.dataset.gocert;setTimeout(()=>{const f=$("getcert");if(f)f.scrollIntoView({behavior:"smooth",block:"center"})},350)});
 /* private talk videos: a short-lived link is fetched for signed-in members, and the place reached is kept when the page redraws */
 const PV={url:{},at:{}};
 function pvTag(n){const c=PV.url[n],ok=c&&c.exp>Date.now();if(!ok)pvLoad(n);
@@ -1785,7 +1898,7 @@ function vTalk(id){
   <h1>${esc(t.title)}</h1>
   <div class="speaker">${av(t.speaker)}<div><b>${esc(t.speaker)}</b><p class="mute">${esc(t.speaker_role||"")}</p></div></div>
   <p style="margin-top:16px;font-size:1.05rem;color:var(--ink2)">${esc(t.summary)}</p>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn ${w?"":"sun"}" data-watched="${esc(t.id)}">${w?"✓ Watched":"Mark as watched"}</button>${nx?`<a class="btn${w?" sun":""}" href="#talk-${esc(nx.id)}">Next: ${esc(nx.title)} →</a>`:cr?`<a class="btn" href="#learn-course/${esc(cr.id)}">Back to the course</a>`:""}${share}${isTeam()?`<button class="btn" data-talkedit="${esc(t.id)}">Edit</button><button class="btn" data-talkdel="${esc(t.id)}">Delete</button>`:""}</div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${watchBtn(t,"sun")}${nx?`<a class="btn${w?" sun":""}" href="#talk-${esc(nx.id)}">Next: ${esc(nx.title)} →</a>`:cr?`<a class="btn" href="#learn-course/${esc(cr.id)}">Back to the course</a>`:""}${share}${isTeam()?`<button class="btn" data-talkedit="${esc(t.id)}">Edit</button><button class="btn" data-talkdel="${esc(t.id)}">Delete</button>`:""}</div>
   <div class="sec-h"><h2>Discussion</h2></div>
   <div class="chat" style="grid-template-columns:1fr;min-height:0"><section class="room" style="min-height:0"><div class="msgs" id="msgs" data-room="${esc(ch)}" style="max-height:480px">${msgList(ch,"What did you think? Share a question or something you'll take back to your island.")}</div>${composer(ch,"Share a thought about this")}</section></div>
  </div>
@@ -1897,7 +2010,7 @@ function vProfile(){
   <h3 style="font-size:1rem;margin-top:16px">Interests</h3><div class="chips" style="margin-top:10px">${INTERESTS.map(i=>`<button type="button" class="chip" data-pint="${esc(i)}" aria-pressed="${(u.interests||[]).includes(i)}">${esc(i)}</button>`).join("")}</div>
   <label class="ck"><input type="checkbox" id="pf-dir"${u.in_directory?" checked":""}><span>Show me in the Members list (name, island, region, interests and the text above only).</span></label>
   <button class="btn pri" type="submit" style="margin-top:16px">Save profile</button></form>
- <div><div class="card"><h2 style="font-size:1.2rem">Badges</h2><div class="badges" style="margin-top:12px">${[...MODULES.map(m=>[m.t,modPct(m)===100]),...C.talks.map(t=>[t.title.replace(/^Sample talk: /,""),watched(t)])].map(b=>`<span class="badge${b[1]?"":" off"}"><i>${b[1]?"★":"·"}</i>${esc(b[0])}</span>`).join("")}</div></div>
+ <div>${(C.certs||[]).length?`<div class="card" style="margin-bottom:18px"><h2 style="font-size:1.2rem">Certificates</h2>${C.certs.map(x=>`<p style="margin-top:10px"><a href="#certificate-${esc(x.code)}"><b>${esc(x.course_title)}</b></a><br><span class="mute">${esc(fmtD(x.issued_on))}</span></p>`).join("")}</div>`:""}<div class="card"><h2 style="font-size:1.2rem">Badges</h2><div class="badges" style="margin-top:12px">${[...MODULES.map(m=>[m.t,modPct(m)===100]),...C.talks.map(t=>[t.title.replace(/^Sample talk: /,""),watched(t)])].map(b=>`<span class="badge${b[1]?"":" off"}"><i>${b[1]?"★":"·"}</i>${esc(b[0])}</span>`).join("")}</div></div>
   <div class="card" style="margin-top:16px"><h2 style="font-size:1.2rem">Account</h2><dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0 0;font-size:.95rem"><dt class="mute">Email</dt><dd style="margin:0">${esc(u.email||"")}</dd><dt class="mute">Age</dt><dd style="margin:0">${esc(u.age_band)}</dd></dl>
   <label class="ck" style="margin-top:14px"><input type="checkbox" id="notif"${store.get("iyn-notify",false)?" checked":""}><span>Notify me about new messages while the app is open in the background.</span></label>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="btn sm" data-guide="1">Community guidelines</button>${hideCheck&&firstStepsLeft()?`<button class="btn sm" data-showsteps="1">Show first steps</button>`:""}<button class="btn sm" data-mydata="1">See my data</button><a class="btn sm" href="#privacy">Privacy notice</a><button class="btn sm" data-signout="1">Sign out</button></div>
@@ -1916,7 +2029,7 @@ function vTeam(){
  <div class="grid2" style="margin-top:18px"><div class="card"><h3 style="font-size:1.08rem">Talks</h3><p class="mute">${C.talks.length} in the library${C.talks.some(t=>t.sample)?", including samples to replace":""}.</p><button class="btn sun" data-talkedit="new" style="margin-top:10px">${IC.plus} Add a talk</button></div>
  <div class="card"><h3 style="font-size:1.08rem">Opportunities</h3>${pend.length?`<p class="mute">${pend.length} suggestion${pend.length===1?"":"s"} waiting. They appear at the top of Opportunities with Publish buttons.</p><a class="btn sm" href="#opportunities" style="margin-top:8px">Review</a>`:`<p class="mute">No suggestions waiting.</p>`}<button class="btn pri" data-suggest="1" style="margin-top:10px">Add an opportunity</button></div></div>`;
 }
-function vPrivacy(){return `<div class="ph"><div><h1>Privacy notice</h1><p>Last updated 1 January 2027</p></div></div><div class="card" style="max-width:760px"><p style="margin-top:10px">This notice explains what the Island Youth Network keeps about you, why, and how to see or delete it.</p><p style="margin-top:10px">The network is run by <b>Oileán Leaders Programme CLG</b>, 2 Beacon Hill, Nerano Road, Dalkey, Dublin, Ireland, which is responsible for your data. Questions or requests: <a href="mailto:adam@oilean.ie">adam@oilean.ie</a>.</p><h2 style="font-size:1.2rem;margin-top:26px">What we collect</h2><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Name, email, password, island, country, region, age, interests and why you want to join</b><p class="mute" style="margin-top:4px">When: you sign up. Why: to create your account and check that the network is right for you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Photo and a short text about you, if you add them</b><p class="mute" style="margin-top:4px">When: you edit your profile. Why: so other members can get to know you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Messages, reactions and reports</b><p class="mute" style="margin-top:4px">When: you take part in the community. Why: to run the community and keep it safe.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Events, saved opportunities, course progress and game results</b><p class="mute" style="margin-top:4px">When: you use the site. Why: to show you your own activity.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Applications, documents, travel details, access or dietary needs and an emergency contact</b><p class="mute" style="margin-top:4px">When: you apply for or join a delegation. Why: to choose delegates and organise the trip safely.</p></div><p style="margin-top:10px">We can't see your password. The network is for people aged 18 and over.</p><h2 style="font-size:1.2rem;margin-top:26px">Who can see it</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Other members</b> see your name, island, photo and messages. Messages in a private channel are seen only by the people in it. You appear in the members list only if you choose to.</li><li><b>The Island Youth Network team</b> sees your profile, email and reason for joining, any reports and your delegation details.</li><li><b>Visitors who aren't signed in</b> can't see members' details or messages.</li></ul><p style="margin-top:10px">We don't sell your data or use it for advertising.</p><h2 style="font-size:1.2rem;margin-top:26px">Services we use</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Supabase</b> stores accounts and content, in Ireland.</li><li><b>Titan</b> sends and receives our email.</li><li><b>GitHub</b> hosts the website.</li><li><b>jsDelivr and Google Fonts</b> deliver parts of the page, so they receive your internet (IP) address when you visit.</li></ul><p style="margin-top:10px">Some of these companies may handle data outside the EU. Where they do, we rely on the safeguards that EU law requires.</p><h2 style="font-size:1.2rem;margin-top:26px">Visits and cookies</h2><p style="margin-top:10px">We count visits anonymously: which sections are opened, for how long, the site you came from, and whether you used a phone or a computer. This isn't linked to your account, and we delete it after about 13 months.</p><p style="margin-top:10px">We don't use advertising or tracking cookies. Your browser stores what it needs to keep you signed in and remember your settings.</p><h2 style="font-size:1.2rem;margin-top:26px">Our legal reasons</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Running your account:</b> we need your details to provide the network you asked to join.</li><li><b>Safety and visit counts:</b> we have a legitimate interest in keeping the community safe and improving the site.</li><li><b>Optional details, such as your photo or access needs:</b> you choose whether to give them, and you can withdraw them.</li></ul><h2 style="font-size:1.2rem;margin-top:26px">How long we keep it</h2><p style="margin-top:10px">We keep your account until you delete it. Deleting it removes your profile, messages and activity from the site straight away. Emails we've already received about your account may stay in our mailbox until we clear them.</p><p style="margin-top:10px">We delete delegation applications, documents and travel details after each delegation.</p><h2 style="font-size:1.2rem;margin-top:26px">Your rights</h2><p style="margin-top:10px">You can see your data or delete your account at any time from your profile page. You can also ask us to correct it, send you a copy, limit how we use it, or stop using it. Email <a href="mailto:adam@oilean.ie">adam@oilean.ie</a> and we'll reply within one month.</p><p style="margin-top:10px">If you're unhappy with how we've handled your data, you can complain to Ireland's <a href="https://www.dataprotection.ie" target="_blank" rel="noopener">Data Protection Commission</a>.</p></div>`}
+function vPrivacy(){return `<div class="ph"><div><h1>Privacy notice</h1><p>Last updated 2 January 2027</p></div></div><div class="card" style="max-width:760px"><p style="margin-top:10px">This notice explains what the Island Youth Network keeps about you, why, and how to see or delete it.</p><p style="margin-top:10px">The network is run by <b>Oileán Leaders Programme CLG</b>, 2 Beacon Hill, Nerano Road, Dalkey, Dublin, Ireland, which is responsible for your data. Questions or requests: <a href="mailto:adam@oilean.ie">adam@oilean.ie</a>.</p><h2 style="font-size:1.2rem;margin-top:26px">What we collect</h2><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Name, email, password, island, country, region, age, interests and why you want to join</b><p class="mute" style="margin-top:4px">When: you sign up. Why: to create your account and check that the network is right for you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Photo and a short text about you, if you add them</b><p class="mute" style="margin-top:4px">When: you edit your profile. Why: so other members can get to know you.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Messages, reactions and reports</b><p class="mute" style="margin-top:4px">When: you take part in the community. Why: to run the community and keep it safe.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Events, saved opportunities, course progress and game results</b><p class="mute" style="margin-top:4px">When: you use the site. Why: to show you your own activity.</p></div><div style="padding:12px 0;border-bottom:1px solid var(--line)"><b>Applications, documents, travel details, access or dietary needs and an emergency contact</b><p class="mute" style="margin-top:4px">When: you apply for or join a delegation. Why: to choose delegates and organise the trip safely.</p></div><p style="margin-top:10px">We can't see your password. The network is for people aged 18 and over.</p><h2 style="font-size:1.2rem;margin-top:26px">Who can see it</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Other members</b> see your name, island, photo and messages. Messages in a private channel are seen only by the people in it. You appear in the members list only if you choose to.</li><li><b>The Island Youth Network team</b> sees your profile, email and reason for joining, any reports and your delegation details.</li><li><b>Visitors who aren't signed in</b> can't see members' details or messages. If you get a course certificate, anyone you give its link to can see your name, the course and the date.</li></ul><p style="margin-top:10px">We don't sell your data or use it for advertising.</p><h2 style="font-size:1.2rem;margin-top:26px">Services we use</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Supabase</b> stores accounts and content, in Ireland.</li><li><b>Titan</b> sends and receives our email.</li><li><b>GitHub</b> hosts the website.</li><li><b>jsDelivr and Google Fonts</b> deliver parts of the page, so they receive your internet (IP) address when you visit.</li></ul><p style="margin-top:10px">Some of these companies may handle data outside the EU. Where they do, we rely on the safeguards that EU law requires.</p><h2 style="font-size:1.2rem;margin-top:26px">Visits and cookies</h2><p style="margin-top:10px">We count visits anonymously: which sections are opened, for how long, the site you came from, and whether you used a phone or a computer. This isn't linked to your account, and we delete it after about 13 months.</p><p style="margin-top:10px">We don't use advertising or tracking cookies. Your browser stores what it needs to keep you signed in and remember your settings.</p><h2 style="font-size:1.2rem;margin-top:26px">Our legal reasons</h2><ul style="padding-left:20px;margin:10px 0 0;display:grid;gap:6px"><li><b>Running your account:</b> we need your details to provide the network you asked to join.</li><li><b>Safety and visit counts:</b> we have a legitimate interest in keeping the community safe and improving the site.</li><li><b>Optional details, such as your photo or access needs:</b> you choose whether to give them, and you can withdraw them.</li></ul><h2 style="font-size:1.2rem;margin-top:26px">How long we keep it</h2><p style="margin-top:10px">We keep your account until you delete it. Deleting it removes your profile, messages and activity from the site straight away. Emails we've already received about your account may stay in our mailbox until we clear them.</p><p style="margin-top:10px">We delete delegation applications, documents and travel details after each delegation.</p><h2 style="font-size:1.2rem;margin-top:26px">Your rights</h2><p style="margin-top:10px">You can see your data or delete your account at any time from your profile page. You can also ask us to correct it, send you a copy, limit how we use it, or stop using it. Email <a href="mailto:adam@oilean.ie">adam@oilean.ie</a> and we'll reply within one month.</p><p style="margin-top:10px">If you're unhappy with how we've handled your data, you can complain to Ireland's <a href="https://www.dataprotection.ie" target="_blank" rel="noopener">Data Protection Commission</a>.</p></div>`}
 function vNotFound(){return `<div class="ph"><div><h1>Page not found</h1><p>That page may have moved, or the link may be incomplete.</p></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn sun" href="#home">Go to the home page</a><a class="btn" href="#events">See events</a></div>`}
 
 /* ============ modals ============ */
@@ -2531,6 +2644,7 @@ function route(){
  else if(b==="home")html=vHome();
  else if(b==="learn")html=a.startsWith("course/")?vCourse(a.slice(7)):a&&!["courses","talks"].includes(a)?vModule(a):vLearn(a);
  else if(b==="talk"){html=vTalk(a);cur="learn"}
+ else if(b==="certificate"){html=vCert(a);cur="learn"}
  else if(b==="opportunities"&&a.startsWith("apply/"))html=vDgApply(a.slice(6));
  else if(b==="opportunities")html=vOpps(oppWalled()?a:null);
  else if(b==="community")html=vCommunity(a||null);
@@ -2600,7 +2714,7 @@ document.addEventListener("click",async e=>{
  if(el=g("guide")){e.preventDefault();guideModal();return}
  if(el=g("review")){const [uid2,st]=el.dataset.review.split("|");if(st==="declined"&&!el.dataset.sure){el.dataset.sure=1;el.textContent="Tap again to decline";return}act(()=>B.review(uid2,st),st==="approved"?"Approved. They have full access now.":"Declined.");return}
  if(el=g("mod")){const [rid,action]=el.dataset.mod.split("|");const r=C.reports.find(x=>String(x.id)===rid);if(r)act(()=>B.moderate(r,action),action==="removed"?"Message removed":"Report closed");return}
- if(el=g("mydata")){openModal(`<h2 id="mt">Your data</h2><p class="mute">Everything the app stores about you.</p><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--tint);padding:12px;border-radius:12px;max-height:45vh;overflow:auto">${esc(JSON.stringify({profile:C.me||C.pending,progress:C.prog,saved_opportunities:[...C.saved],events:[...C.rsvps],delegation_applications:Object.values(DG.apps),delegations:[...DG.mine]},null,2))}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="mclose">Close</button><button class="btn" data-delete="1">Delete my account</button></div>`);return}
+ if(el=g("mydata")){openModal(`<h2 id="mt">Your data</h2><p class="mute">Everything the app stores about you.</p><pre style="white-space:pre-wrap;font-size:.8rem;background:var(--tint);padding:12px;border-radius:12px;max-height:45vh;overflow:auto">${esc(JSON.stringify({profile:C.me||C.pending,progress:C.prog,saved_opportunities:[...C.saved],events:[...C.rsvps],delegation_applications:Object.values(DG.apps),delegations:[...DG.mine],certificates:C.certs},null,2))}</pre><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="mclose">Close</button><button class="btn" data-delete="1">Delete my account</button></div>`);return}
  if(el=g("delete")){if(el.dataset.delete==="1"){el.dataset.delete="2";el.textContent="Press again to delete everything";el.classList.add("sun");return}closeModal();act(async()=>{await B.deleteAccount();guest=false;store.set("iyn-guest",false);location.hash="#home"},"Your account and data have been deleted.");return}
  if(el=g("signout")){act(async()=>{await B.signOut();location.hash="#home"},"Signed out");return}
  if(pickFor&&!e.target.closest(".picker")){pickFor=null;const box=$("msgs");if(box)box.innerHTML=msgList(box.dataset.room)}
